@@ -27,8 +27,8 @@ const READ_KEY = randomBytes(24).toString("hex");
 function prefix(): string {
   const info = path.resolve("dist/client/build-info.json");
   if (!existsSync(info)) return "/scada";
-  const built = JSON.parse(readFileSync(info, "utf8")).basePath as string;
-  return built === "/" ? "" : built;
+  const builtForRoot = JSON.parse(readFileSync(info, "utf8")).basePath === "/";
+  return builtForRoot ? "" : "/scada";
 }
 
 const BASE = prefix();
@@ -109,7 +109,7 @@ describe("plant profile startup", () => {
 
   test("starts none of the optional subsystems and never dials NATS", () => {
     expect(output).toContain("Runtime profile: plant");
-    expect(output).not.toMatch(/swarm\.ninja-portal\.com/);
+    expect(output).not.toContain("swarm.ninja-portal.com");
     // Both outcomes of a connection attempt are logged with the word NATS.
     expect(output).not.toMatch(/NATS (connected|connection failed)/i);
   });

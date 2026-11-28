@@ -104,7 +104,8 @@ function toWire(record: TagRecord, now: number): Record<string, unknown> {
  */
 function sendLargeJson(res: Response, body: unknown): void {
   res.setHeader("Cache-Control", "no-store");
-  res.type("application/json").send(JSON.stringify(body));
+  res.setHeader("Content-Type", "application/json; charset=utf-8");
+  res.end(JSON.stringify(body));
 }
 
 export function createTagRoutes(dependencies: TagRouteDependencies): Router {
