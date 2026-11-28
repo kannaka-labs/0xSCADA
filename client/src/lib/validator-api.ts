@@ -3,8 +3,9 @@
  *
  * This module is deliberately the ONLY way the dashboard obtains validator data,
  * and it can only ever reach one URL: the relative, same-origin
- * `/api/validators`. There is no node URL, no configurable host and no
- * `import.meta.env` read anywhere in the client bundle.
+ * `/api/validators`. There is no node URL and no configurable host anywhere in
+ * the client bundle; the only build-time input is the URL path prefix in
+ * `lib/base-path.ts`.
  *
  * That is the point of the endpoint. Talking to each node's `:9090` RPC from the
  * browser breaks under TLS (the page is https, the node is http → blocked mixed

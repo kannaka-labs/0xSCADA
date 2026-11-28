@@ -6,6 +6,7 @@
 
 import React, { createContext, useContext, useEffect, useRef, useState, useCallback } from 'react';
 import type { PIDTagValue, PIDDataSnapshot, AlarmState } from '@shared/types/pid';
+import { webSocketUrl } from '../../lib/base-path';
 import {
   buildWebSocketProtocols,
   useApiCredential,
@@ -84,8 +85,7 @@ export const PIDDataProvider: React.FC<PIDDataProviderProps> = ({
 
   const getWsUrl = useCallback(() => {
     if (wsUrl) return wsUrl;
-    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    return `${protocol}//${window.location.host}/ws/tags`;
+    return webSocketUrl('/ws/tags');
   }, [wsUrl]);
 
   useEffect(() => {
