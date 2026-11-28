@@ -80,6 +80,8 @@ class HistoryRing {
   private readonly values: Float64Array;
   private start = 0;
   private length = 0;
+  /** Time of the first sample since the ring was last empty. */
+  private anchor = 0;
 
   constructor(private readonly capacity: number) {
     this.times = new Float64Array(capacity);
@@ -99,7 +101,17 @@ class HistoryRing {
     this.length = 0;
   }
 
+  /**
+   * Which sampling slot a time falls in. Slots are centred on multiples of
+   * the interval counted from the first sample, so a source scanning at the
+   * interval lands one sample in each slot however its timer jitters.
+   */
+  slotOf(time: number, intervalMs: number): number {
+    return Math.round((time - this.anchor) / intervalMs);
+  }
+
   push(time: number, value: number): void {
+    if (this.length === 0) this.anchor = time;
     if (this.length < this.capacity) {
       const slot = this.index(this.length);
       this.times[slot] = time;
@@ -113,9 +125,11 @@ class HistoryRing {
     this.start = (this.start + 1) % this.capacity;
   }
 
-  replaceLast(value: number): void {
+  replaceLast(time: number, value: number): void {
     if (this.length === 0) return;
-    this.values[this.index(this.length - 1)] = value;
+    const slot = this.index(this.length - 1);
+    this.times[slot] = time;
+    this.values[slot] = value;
   }
 
   since(cutoff: number): Array<[number, number]> {
@@ -237,10 +251,13 @@ export class TagStore {
     // A slightly older sample would break the ring's time order; the latest
     // value above still reflects it.
     if (timestampMs < last) return;
-    if (timestampMs - last < this.sampleIntervalMs) {
-      // Faster than the sample interval: keep the newest value in the current
+    if (
+      ring.slotOf(timestampMs, this.sampleIntervalMs)
+      === ring.slotOf(last, this.sampleIntervalMs)
+    ) {
+      // Faster than the sample interval: keep the newest sample in the current
       // slot so the ring always spans the full window.
-      ring.replaceLast(numeric);
+      ring.replaceLast(timestampMs, numeric);
       return;
     }
     ring.push(timestampMs, numeric);

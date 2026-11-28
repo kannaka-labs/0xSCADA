@@ -132,9 +132,21 @@ describe("TagStore history", () => {
     }
 
     const points = store.getHistory("FT-1", 3600)?.points ?? [];
-    expect(points.map(([time]) => time - T0)).toEqual([0, 1000, 2000]);
-    // Each slot holds the newest value seen inside its interval.
-    expect(points.map(([, value]) => value)).toEqual([3, 7, 11]);
+    // Each slot holds the newest sample seen inside it.
+    expect(points.map(([time]) => time - T0)).toEqual([250, 1250, 2250, 2750]);
+    expect(points.map(([, value]) => value)).toEqual([1, 5, 9, 11]);
+  });
+
+  it("keeps every sample of a source scanning at the interval with a jittery timer", () => {
+    const { store } = storeAt({ sampleIntervalMs: 1000 });
+    // Alternately a few milliseconds late and early, as a one-second timer is.
+    const offsets = [0, 1007, 2005, 2998, 4003, 4996, 6001];
+    offsets.forEach((offset, index) => {
+      store.ingest("sim", [sample("FT-1", index, offset)]);
+    });
+
+    const points = store.getHistory("FT-1", 3600)?.points ?? [];
+    expect(points.map(([time]) => time - T0)).toEqual(offsets);
   });
 
   it("records booleans as 0 and 1 and keeps no history for text", () => {
