@@ -28,6 +28,7 @@ import type {
   IngestResult,
 } from '@shared/types/alarm-correlation';
 import { AlarmCorrelationEngine } from './engine';
+import { isPlantProfile } from '../../config/deployment';
 import { AlarmCorrelationCoordinator } from './coordinator';
 import { DrizzleCorrelationStore } from './store';
 
@@ -251,7 +252,11 @@ export interface CorrelationServiceHealth {
 
 export class AlarmCorrelationService extends EventEmitter {
   private coordinator: AlarmCorrelationCoordinator | null = null;
-  private localEngine = new AlarmCorrelationEngine();
+  // In the plant profile this engine is the plant's only alarm list, so a
+  // standing alarm has to stay until it clears.
+  private localEngine = new AlarmCorrelationEngine({
+    retainStandingAlarms: isPlantProfile(),
+  });
 
   private initialized = false;
   private sweepTimer: NodeJS.Timeout | null = null;
