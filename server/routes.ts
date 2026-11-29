@@ -56,11 +56,24 @@ import { tagStreamServer } from "./websocket/tag-stream";
 import { unifiedStreamServer } from "./websocket/unified-stream";
 import { cachedEventBridge } from "./websocket/cached-event-bridge";
 import type { WebSocketAuthOptions } from "./websocket/upgrade-auth";
+import { tagRoutes } from "./routes/tags";
+import { plantRoutes } from "./routes/plant";
+import { withBasePath, type RuntimeProfile } from "./config/deployment";
 
 export interface RouteRegistrationOptions {
   remediation?: RemediationRuntimeConfiguration;
   websocketAuth?: WebSocketAuthOptions;
+  /**
+   * Authentication for `/ws/tags` alone, when it differs from the unified
+   * stream. The tag stream is read-only by construction, so a deployment may
+   * open it to anonymous viewers without opening `/ws`.
+   */
+  tagStreamAuth?: WebSocketAuthOptions;
   complianceCollectors?: readonly EvidenceCollector[];
+  /** Defaults to `full`, which registers every route as before. */
+  profile?: RuntimeProfile;
+  /** URL prefix the HTTP server strips before Express; WebSocket paths carry it. */
+  basePath?: string;
 }
 
 export async function registerRoutes(
@@ -79,67 +92,82 @@ export async function registerRoutes(
   // ==========================================================================
   // MODULAR ROUTES
   // ==========================================================================
-  app.use("/api/agents", agentRoutes);
-  app.use("/api/v2/events", eventRoutes);
-  app.use("/api/batch", batchRoutes);
-  app.use("/api/aas", aasRouter);
-  app.use("/api/ubiquity", ubiquityRoutes);
-  app.use("/api/certifications", certificationRoutes);
-  app.use("/api/artifacts", artifactRoutes);
-  app.use("/api/assets", assetRoutes);
-  app.use("/api/alarms", alarmRoutes);
-  app.use("/api/flux", fluxRoutes);
-  app.use("/api/gateway", gatewayRoutes);
+  // Live tag ingest and the plant operator actions exist in every profile.
+  app.use("/api/v2/tags", tagRoutes);
+  app.use("/api/v2/plant", plantRoutes);
 
-  // P1 Wiring: Intelligence, Governance, and Security modules
-  app.use("/api/intelligence", intelligenceRoutes);
-  app.use("/api/governance", capacityReadinessRoutes);  // ADR-0014 [14.8] (#228)
-  app.use("/api/twin", twinRoutes);  // ADR-0013 [13.3] (#214)
-  app.use("/api/alarm-correlation", alarmCorrelationRoutes);  // ADR-0013 [13.2] (#213)
-  app.use("/api/predictive", predictiveRoutes);  // ADR-0013 [13.1] (#212)
-  // ADR-0013 [13.4] (#215). PID tuning deliberately does NOT live under
-  // /api/pid: that prefix belongs to the P&ID diagram surface the client
-  // already calls (client/src/pages/pid-view.tsx -> /api/pid/diagrams/:id).
-  if (options.remediation !== undefined) {
-    configureRemediationRuntime(options.remediation);
+  const plant = options.profile === "plant";
+  if (plant) {
+    // The plant profile mounts only routers whose backing service it starts.
+    // A router left mounted over a service that never initialised would answer
+    // from empty state, which for several of them is a wrong answer and not
+    // merely a missing one.
+    app.use("/api/v2/events", eventRoutes);
+    app.use("/api/assets", assetRoutes);
+    app.use("/api/alarm-correlation", alarmCorrelationRoutes);
+  } else {
+    app.use("/api/agents", agentRoutes);
+    app.use("/api/v2/events", eventRoutes);
+    app.use("/api/batch", batchRoutes);
+    app.use("/api/aas", aasRouter);
+    app.use("/api/ubiquity", ubiquityRoutes);
+    app.use("/api/certifications", certificationRoutes);
+    app.use("/api/artifacts", artifactRoutes);
+    app.use("/api/assets", assetRoutes);
+    app.use("/api/alarms", alarmRoutes);
+    app.use("/api/flux", fluxRoutes);
+    app.use("/api/gateway", gatewayRoutes);
+
+    // P1 Wiring: Intelligence, Governance, and Security modules
+    app.use("/api/intelligence", intelligenceRoutes);
+    app.use("/api/governance", capacityReadinessRoutes);  // ADR-0014 [14.8] (#228)
+    app.use("/api/twin", twinRoutes);  // ADR-0013 [13.3] (#214)
+    app.use("/api/alarm-correlation", alarmCorrelationRoutes);  // ADR-0013 [13.2] (#213)
+    app.use("/api/predictive", predictiveRoutes);  // ADR-0013 [13.1] (#212)
+    // ADR-0013 [13.4] (#215). PID tuning deliberately does NOT live under
+    // /api/pid: that prefix belongs to the P&ID diagram surface the client
+    // already calls (client/src/pages/pid-view.tsx -> /api/pid/diagrams/:id).
+    if (options.remediation !== undefined) {
+      configureRemediationRuntime(options.remediation);
+    }
+    app.use("/api/tuning", tuningRoutes);
+    app.use("/api/governance", sreReadinessRoutes);  // ADR-0014 [14.6] (#226)
+    app.use("/api/marketplace", marketplaceRoutes);  // ADR-0013 [13.6] (#217)
+    // Mount before the legacy governance router so real scan results win over
+    // its historical placeholder handlers.
+    app.use("/api/governance", complianceReadinessRoutes);
+    app.use("/api/governance", governanceRoutes);
+    app.use("/api/security", securityRoutes);
+    app.use("/api/geometry", geometryRoutes(getFluxPublisher()));
+    app.use("/api/nodes", nodeRoutes); // #454: GET /api/nodes/:id/state/:key
+    app.use("/api/blueprint-safe-state", blueprintSafeStateRoutes); // #459 watchdog & safe-state
+    // #456 validator attestation history (read-only). The live endpoint fails
+    // closed with 503 while no observed-attestation feed is registered; synthetic
+    // demo data lives on a separate route that is off unless SLASHING_DEMO_DATA=true.
+    // Mounted after nodeRoutes on the same prefix: the two route sets are
+    // disjoint, so unmatched requests fall through from one router to the other.
+    app.use("/api/nodes", nodesRoutes);
+
+    // Blueprint / vendor / codegen surfaces (extracted from this file, #446).
+    // vendorRoutes and codegenRoutes span several top-level prefixes
+    // (/vendors, /templates, /generate, /generated-code, ...) so they mount
+    // at /api with their own sub-paths.
+    app.use("/api/blueprints", blueprintRoutes);
+    app.use("/api", vendorRoutes);
+    app.use("/api", codegenRoutes);
+    app.use("/api/admin/anchor-backend", adminAnchorRoutes); // #455 Anchor-Backend Switch UX
+    app.use("/api/validators", validatorRoutes); // #453 Validator Dashboard (server-side node polling)
+
+    // Convenience routes for agent outputs and proposals (redirect to agentRoutes)
+    app.get("/api/agent-outputs", async (req, res, next) => {
+      req.url = "/outputs";
+      agentRoutes(req, res, next);
+    });
+    app.get("/api/agent-proposals", async (req, res, next) => {
+      req.url = "/proposals";
+      agentRoutes(req, res, next);
+    });
   }
-  app.use("/api/tuning", tuningRoutes);
-  app.use("/api/governance", sreReadinessRoutes);  // ADR-0014 [14.6] (#226)
-  app.use("/api/marketplace", marketplaceRoutes);  // ADR-0013 [13.6] (#217)
-  // Mount before the legacy governance router so real scan results win over
-  // its historical placeholder handlers.
-  app.use("/api/governance", complianceReadinessRoutes);
-  app.use("/api/governance", governanceRoutes);
-  app.use("/api/security", securityRoutes);
-  app.use("/api/geometry", geometryRoutes(getFluxPublisher()));
-  app.use("/api/nodes", nodeRoutes); // #454: GET /api/nodes/:id/state/:key
-  app.use("/api/blueprint-safe-state", blueprintSafeStateRoutes); // #459 watchdog & safe-state
-  // #456 validator attestation history (read-only). The live endpoint fails
-  // closed with 503 while no observed-attestation feed is registered; synthetic
-  // demo data lives on a separate route that is off unless SLASHING_DEMO_DATA=true.
-  // Mounted after nodeRoutes on the same prefix: the two route sets are
-  // disjoint, so unmatched requests fall through from one router to the other.
-  app.use("/api/nodes", nodesRoutes);
-
-  // Blueprint / vendor / codegen surfaces (extracted from this file, #446).
-  // vendorRoutes and codegenRoutes span several top-level prefixes
-  // (/vendors, /templates, /generate, /generated-code, ...) so they mount
-  // at /api with their own sub-paths.
-  app.use("/api/blueprints", blueprintRoutes);
-  app.use("/api", vendorRoutes);
-  app.use("/api", codegenRoutes);
-  app.use("/api/admin/anchor-backend", adminAnchorRoutes); // #455 Anchor-Backend Switch UX
-  app.use("/api/validators", validatorRoutes); // #453 Validator Dashboard (server-side node polling)
-
-  // Convenience routes for agent outputs and proposals (redirect to agentRoutes)
-  app.get("/api/agent-outputs", async (req, res, next) => {
-    req.url = "/outputs";
-    agentRoutes(req, res, next);
-  });
-  app.get("/api/agent-proposals", async (req, res, next) => {
-    req.url = "/proposals";
-    agentRoutes(req, res, next);
-  });
 
   // ==========================================================================
   // WEBSOCKET EVENT STREAM
@@ -150,44 +178,53 @@ export async function registerRoutes(
     required: false,
     apiKeys: new Map(),
   };
-  tagStreamServer.initialize(httpServer, "/ws/tags", websocketAuth);
-  unifiedStreamServer.initialize(httpServer, "/ws", websocketAuth); // unified endpoint (#255)
+  const base = options.basePath ?? "/";
+  tagStreamServer.initialize(
+    httpServer,
+    withBasePath(base, "/ws/tags"),
+    options.tagStreamAuth ?? websocketAuth,
+  );
+  unifiedStreamServer.initialize(httpServer, withBasePath(base, "/ws"), websocketAuth); // unified endpoint (#255)
   cachedEventBridge.initializeLocalAlarmFanout();
 
-  // Feed live tag updates into the predictive maintenance engine (#212)
-  tagStreamServer.onTagUpdate((update) =>
-    predictiveMaintenanceService.ingestTagUpdate(update)
-  );
+  // Predictive maintenance and the digital twin are not started in the plant
+  // profile, so live tag updates are not fed to them there.
+  if (!plant) {
+    // Feed live tag updates into the predictive maintenance engine (#212)
+    tagStreamServer.onTagUpdate((update) =>
+      predictiveMaintenanceService.ingestTagUpdate(update)
+    );
 
-  // Surface predictive alerts on the alarm WebSocket channel so they reach
-  // operators, not just the REST API.
-  predictiveMaintenanceService.on("alert", (alert) => {
-    void cachedEventBridge.publishAlarm({
-      id: alert.id,
-      name: `Predictive: ${alert.tagId}`,
-      tagId: alert.tagId,
-      severity: alert.severity,
-      state: "active",
-      message: alert.message,
-      tagValue: undefined,
-      triggeredAt: new Date(alert.timestamp).toISOString(),
-      timestamp: new Date(alert.timestamp).toISOString(),
-      source: "predictive-maintenance",
-      recommendation: alert.recommendation,
-    }).catch(() => { /* alarm fan-out failure must not break alerting */ });
-  });
+    // Surface predictive alerts on the alarm WebSocket channel so they reach
+    // operators, not just the REST API.
+    predictiveMaintenanceService.on("alert", (alert) => {
+      void cachedEventBridge.publishAlarm({
+        id: alert.id,
+        name: `Predictive: ${alert.tagId}`,
+        tagId: alert.tagId,
+        severity: alert.severity,
+        state: "active",
+        message: alert.message,
+        tagValue: undefined,
+        triggeredAt: new Date(alert.timestamp).toISOString(),
+        timestamp: new Date(alert.timestamp).toISOString(),
+        source: "predictive-maintenance",
+        recommendation: alert.recommendation,
+      }).catch(() => { /* alarm fan-out failure must not break alerting */ });
+    });
 
-  // Feed live tag updates into the digital twin (#214). The twin's own
-  // start-up — like every other service's — belongs to
-  // services/initializeServices(), which server/index.ts calls once this
-  // function returns; only the httpServer-scoped wiring lives here.
-  const unsubscribeTwin = tagStreamServer.onTagUpdate(
-    (update) => digitalTwinService.ingestTagUpdate(update)
-  );
-  httpServer.once("close", () => {
-    unsubscribeTwin();
-    void digitalTwinService.shutdown();
-  });
+    // Feed live tag updates into the digital twin (#214). The twin's own
+    // start-up — like every other service's — belongs to
+    // services/initializeServices(), which server/index.ts calls once this
+    // function returns; only the httpServer-scoped wiring lives here.
+    const unsubscribeTwin = tagStreamServer.onTagUpdate(
+      (update) => digitalTwinService.ingestTagUpdate(update)
+    );
+    httpServer.once("close", () => {
+      unsubscribeTwin();
+      void digitalTwinService.shutdown();
+    });
+  }
 
   httpServer.once("close", () => {
     void tuningService.shutdown();

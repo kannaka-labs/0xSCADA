@@ -57,6 +57,15 @@ export interface CorrelationEngineOptions {
   maxGroups?: number;
   /** Ungrouped alarms retained as candidate peers for future groups */
   maxPendingAlarms?: number;
+  /**
+   * Keep an ungrouped alarm until it clears, however old it is. Off by
+   * default: the engine then forgets a standalone alarm once it is too old to
+   * pair, which suits a grouping aid fed from an alarm system of record. A
+   * deployment where this engine is the only alarm list turns it on, or a
+   * standing alarm would vanish from the operator's screen and its clear
+   * would be refused. `maxPendingAlarms` still bounds the list.
+   */
+  retainStandingAlarms?: boolean;
   /** Hard cap on members in one group to bound root-election work */
   maxAlarmsPerGroup?: number;
   /** Processing-time clock used only for lifecycle housekeeping */
@@ -99,6 +108,7 @@ export class AlarmCorrelationEngine extends EventEmitter {
   private readonly maxGroupSpanMs: number;
   private readonly maxGroups: number;
   private readonly maxPendingAlarms: number;
+  private readonly retainStandingAlarms: boolean;
   private readonly maxAlarmsPerGroup: number;
   private readonly clock: () => number;
   private readonly groupIdFactory: () => string;
@@ -134,6 +144,7 @@ export class AlarmCorrelationEngine extends EventEmitter {
     this.maxGroupSpanMs = options.maxGroupSpanMs ?? 30 * 60 * 1000;
     this.maxGroups = options.maxGroups ?? 1000;
     this.maxPendingAlarms = options.maxPendingAlarms ?? 2000;
+    this.retainStandingAlarms = options.retainStandingAlarms ?? false;
     this.maxAlarmsPerGroup = options.maxAlarmsPerGroup ?? 128;
     this.clock = options.clock ?? Date.now;
     this.groupIdFactory = options.groupIdFactory ?? (() => `ACG-${randomUUID()}`);
@@ -861,7 +872,7 @@ export class AlarmCorrelationEngine extends EventEmitter {
     const cutoff = referenceMs - maxWindow * 2;
     const removedIds: string[] = [];
     this.pending = this.pending.filter((alarm) => {
-      const keep = alarm.timestamp >= cutoff;
+      const keep = alarm.timestamp >= cutoff || this.isRetainedStanding(alarm);
       if (!keep) {
         this.alarmIndex.delete(alarm.id);
         this.pendingLastTouchedAt.delete(alarm.id);
@@ -886,7 +897,9 @@ export class AlarmCorrelationEngine extends EventEmitter {
     const cutoff = nowMs - this.maxEnabledRuleWindowMs() * 2;
     const removedIds: string[] = [];
     this.pending = this.pending.filter((alarm) => {
-      const keep = (this.pendingLastTouchedAt.get(alarm.id) ?? nowMs) >= cutoff;
+      const keep =
+        (this.pendingLastTouchedAt.get(alarm.id) ?? nowMs) >= cutoff
+        || this.isRetainedStanding(alarm);
       if (!keep) {
         this.alarmIndex.delete(alarm.id);
         this.pendingLastTouchedAt.delete(alarm.id);
@@ -897,6 +910,10 @@ export class AlarmCorrelationEngine extends EventEmitter {
     if (removedIds.length > 0) {
       this.emit('pending-pruned', { removed: removedIds.length, alarmIds: removedIds });
     }
+  }
+
+  private isRetainedStanding(alarm: CorrelatedAlarm): boolean {
+    return this.retainStandingAlarms && alarm.state !== 'cleared';
   }
 
   private maxEnabledRuleWindowMs(): number {

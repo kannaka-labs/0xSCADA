@@ -140,6 +140,18 @@ export class HealthManager {
     this.checks.push(check);
   }
 
+  /**
+   * Remove a check by name. Used by a runtime profile that does not start a
+   * subsystem: a check for something that was never started can only report
+   * a failure that is not one.
+   */
+  unregister(name: string): boolean {
+    const before = this.checks.length;
+    this.checks = this.checks.filter((check) => check.name !== name);
+    this.cachedResult = null;
+    return this.checks.length !== before;
+  }
+
   /** Convenience: register a simple boolean check */
   registerSimple(
     name: string,

@@ -186,6 +186,32 @@ export class CachedEventBridge {
   }
 
   /**
+   * Publish one scan of tag updates. `/ws/tags` clients receive a single
+   * `tag:batch` frame instead of one frame per tag, which is what keeps a
+   * hundred-tag scan every second cheap for both ends.
+   */
+  async publishTagBatch(updates: TagUpdate[]): Promise<void> {
+    if (updates.length === 0) return;
+    tagStreamServer.broadcastBatch(updates);
+    for (const update of updates) unifiedStreamServer.broadcastTagUpdate(update);
+
+    if (!this.publisher) return;
+
+    try {
+      const pipeline = this.publisher.pipeline();
+      for (const update of updates) {
+        const encoded = JSON.stringify(update);
+        pipeline.publish(CHANNEL_TAGS, encoded);
+        pipeline.hset(RECENT_TAG_CACHE_KEY, update.tagName, encoded);
+      }
+      pipeline.expire(RECENT_TAG_CACHE_KEY, TAG_CACHE_TTL);
+      await pipeline.exec();
+    } catch {
+      // Redis failure shouldn't break local broadcasting
+    }
+  }
+
+  /**
    * Publish a domain event — fans out and caches for catch-up.
    */
   async publishEvent(event: Record<string, unknown>): Promise<void> {

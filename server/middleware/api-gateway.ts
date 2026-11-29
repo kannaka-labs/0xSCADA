@@ -51,6 +51,12 @@ export interface ApiGatewayConfig {
   trustedProxies: string[];
   /** Routes that bypass API key auth (e.g. health checks) */
   publicRoutes: string[];
+  /**
+   * Routes readable without a key: GET and HEAD only. Every other method on
+   * the same path still authenticates, so a public read surface can share a
+   * prefix with a keyed write route.
+   */
+  publicReadRoutes: string[];
 }
 
 const DEFAULT_CONFIG: ApiGatewayConfig = {
@@ -60,6 +66,7 @@ const DEFAULT_CONFIG: ApiGatewayConfig = {
   enableApiKeyAuth: false,
   trustedProxies: [],
   publicRoutes: ['/api/health', '/api/healthz', '/api/readyz'],
+  publicReadRoutes: [],
 };
 
 /**
@@ -141,19 +148,35 @@ export function rateLimitMiddleware(config: RateLimitConfig, limiterOptions?: Cr
 }
 
 /** API key authentication middleware with scopes */
-export function apiKeyMiddleware(keys: Map<string, ApiKeyRecord>, publicRoutes: string[] = []) {
+export function apiKeyMiddleware(
+  keys: Map<string, ApiKeyRecord>,
+  publicRoutes: string[] = [],
+  publicReadRoutes: string[] = [],
+) {
   return (req: Request, res: Response, next: NextFunction): void => {
     // Skip auth for public routes
     const requestPath = req.originalUrl.split('?', 1)[0];
-    if (publicRoutes.some(route =>
-      requestPath === route || requestPath.startsWith(`${route}/`)
-    )) {
+    const matches = (route: string) =>
+      requestPath === route || requestPath.startsWith(`${route}/`);
+    if (publicRoutes.some(matches)) {
       return next();
     }
 
     // Query-string credentials leak through browser history, proxies, and
     // access logs. Accept API keys only through the standard request header.
     const key = req.headers['x-api-key'] as string | undefined;
+
+    // An anonymous read of a public-read route passes. A request that does
+    // present a key is still validated below, so a caller with a bad or
+    // expired key learns that instead of being quietly treated as anonymous.
+    if (
+      !key &&
+      (req.method === 'GET' || req.method === 'HEAD') &&
+      publicReadRoutes.some(matches)
+    ) {
+      return next();
+    }
+
     if (!key) {
       res.status(401).json({ error: 'Missing API key. Provide via X-API-Key header.' });
       return;
@@ -454,7 +477,10 @@ export function setupApiGateway(app: Express, config: Partial<ApiGatewayConfig> 
     }),
   );
   if (cfg.enableApiKeyAuth) {
-    app.use('/api/', apiKeyMiddleware(keyManager.getKeysMap(), cfg.publicRoutes));
+    app.use(
+      '/api/',
+      apiKeyMiddleware(keyManager.getKeysMap(), cfg.publicRoutes, cfg.publicReadRoutes),
+    );
     app.use('/api/', mutationAuthorizationMiddleware());
   }
   app.use(requestValidation());

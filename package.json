@@ -4,7 +4,8 @@
   "description": "Industrial SCADA system with blockchain-backed audit trails",
   "main": "dist/server/index.cjs",
   "scripts": {
-    "build": "tsc",
+    "build": "npm run build:server && npm run build:client",
+    "build:client": "vite build --outDir ../dist/client --emptyOutDir",
     "build:gateway": "esbuild gateway/index.ts --bundle --platform=node --target=node20 --format=cjs --outfile=dist/gateway/index.cjs",
     "build:server": "esbuild server/index.ts --bundle --platform=node --target=node20 --format=cjs --packages=external --outfile=dist/server/index.cjs",
     "build:validator": "esbuild docker/validator/hardhat.config.ts --bundle --platform=node --target=node22 --format=esm --packages=external --outfile=dist/validator/hardhat.config.mjs",
