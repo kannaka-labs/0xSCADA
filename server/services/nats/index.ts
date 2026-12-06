@@ -6,6 +6,7 @@ import {
   type ScadaEventWire,
 } from "../../../shared/wire-schema/scada-event";
 import { anchorsToNode } from "../../bridge/anchor-backend";
+import { natsConnectOptions, redactNatsUrl } from "./options";
 
 const sc = StringCodec();
 
@@ -14,16 +15,18 @@ class NatsPublisher {
   private url: string;
 
   constructor() {
-    this.url = process.env.NATS_URL || "nats://swarm.ninja-portal.com:4222";
+    this.url = natsConnectOptions().servers;
   }
 
   async connect() {
+    const opts = natsConnectOptions();
+    const where = `${redactNatsUrl(opts.servers)} as ${opts.user || "anonymous"}`;
     try {
-      this.nc = await connect({ servers: this.url });
-      log(`✅ NATS connected to ${this.url}`, "nats");
+      this.nc = await connect(opts);
+      log(`✅ NATS connected to ${where}`, "nats");
     } catch (err) {
       this.nc = null;
-      logError(err, `❌ NATS connection failed (${this.url})`);
+      logError(err, `❌ NATS connection failed (${where})`);
     }
   }
 

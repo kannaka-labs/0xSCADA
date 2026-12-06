@@ -58,7 +58,7 @@ LABEL com.0xscada.min-cpu="250m"
 
 # Health check
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-  CMD wget -qO- http://localhost:5000/api/health || exit 1
+  CMD wget -qO- http://127.0.0.1:5000/api/health || exit 1
 
 # Default environment
 ENV NODE_ENV=production \
