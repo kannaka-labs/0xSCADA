@@ -37,6 +37,7 @@ export const datasetMemberSchema = z.object({
     "uint",
     "float",
     "bitstring",
+    "booleanarray",
     "quality",
     "octetstring",
     "visiblestring",

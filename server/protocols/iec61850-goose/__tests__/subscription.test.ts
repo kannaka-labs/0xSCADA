@@ -22,7 +22,7 @@ import {
 } from "../index.js";
 import { parseGooseFrame } from "../frame-parser.js";
 import type { GooseTagUpdate } from "../types.js";
-import { canonicalFrame, data, buildPdu, buildFrame } from "./fixtures.js";
+import { canonicalFrame, data, buildPdu, buildFrame, tlv } from "./fixtures.js";
 
 const baseConfig: GooseSubscriptionConfig = {
   gocbRef: "IED1LD0/LLN0$GO$gcb01",
@@ -368,5 +368,59 @@ describe("GooseSubscriber — service", () => {
   it("handleFrame returns [] (no throw) for garbage bytes", () => {
     const sub = new GooseSubscriber({ subscriptions: [baseConfig] });
     expect(sub.handleFrame(Buffer.from([0x00, 0x01, 0x02]))).toHaveLength(0);
+  });
+});
+
+describe("GooseSubscription — BOOLEAN_ARRAY members (#41)", () => {
+  // 0x8e = MMS Data CHOICE [14] boolean-array, a BIT STRING on the wire:
+  // one unused-bit-count octet, then the bits MSB-first.
+  const booleanArray = (unused: number, ...octets: number[]) =>
+    tlv(0x8e, Buffer.from([unused, ...octets]));
+
+  const config: GooseSubscriptionConfig = {
+    ...baseConfig,
+    dataset: [
+      { tagName: "IED1/GGIO1.Ind1.stVal", type: "boolean" },
+      { tagName: "IED1/GGIO1.IndArr", type: "booleanarray" },
+    ],
+  };
+
+  it("accepts a subscription that declares a booleanarray member", () => {
+    expect(() => new GooseSubscription(config)).not.toThrow();
+  });
+
+  it("emits the array as a 0/1 string, the bitstring convention", () => {
+    const sub = new GooseSubscription(config);
+    // 5 significant bits of 0xb0: 1 0 1 1 0
+    const frame = canonicalFrame({ allData: [data.boolean(true), booleanArray(3, 0xb0)] });
+    const result = sub.validate(parseGooseFrame(frame), 1_700_000_000_010);
+    expect(result.accepted).toBe(true);
+    if (!result.accepted) return;
+    const byName = Object.fromEntries(result.updates.map((u: GooseTagUpdate) => [u.tagName, u]));
+    expect(byName["IED1/GGIO1.IndArr"].value).toBe("10110");
+    expect(byName["IED1/GGIO1.IndArr"].quality).toBe("good");
+  });
+
+  it("rejects a bitstring where a booleanarray is declared, and the reverse", () => {
+    const bitstring = tlv(0x84, Buffer.from([3, 0xb0]));
+    const sub = new GooseSubscription(config);
+    const wrong = sub.validate(
+      parseGooseFrame(canonicalFrame({ allData: [data.boolean(true), bitstring] })),
+      1_700_000_000_010,
+    );
+    expect(wrong.accepted).toBe(false);
+
+    const bitSub = new GooseSubscription({
+      ...baseConfig,
+      dataset: [
+        { tagName: "IED1/GGIO1.Ind1.stVal", type: "boolean" },
+        { tagName: "IED1/GGIO1.Bits", type: "bitstring" },
+      ],
+    });
+    const reverse = bitSub.validate(
+      parseGooseFrame(canonicalFrame({ allData: [data.boolean(true), booleanArray(3, 0xb0)] })),
+      1_700_000_000_010,
+    );
+    expect(reverse.accepted).toBe(false);
   });
 });
