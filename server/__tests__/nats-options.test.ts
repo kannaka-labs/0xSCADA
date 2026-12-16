@@ -31,4 +31,27 @@ describe("redactNatsUrl", () => {
     expect(redactNatsUrl("nats://u:p@bus.example:4222")).toBe("nats://bus.example:4222");
     expect(redactNatsUrl("nats://bus.example:4222")).toBe("nats://bus.example:4222");
   });
+
+  it("removes userinfo from a URL without a scheme", () => {
+    expect(redactNatsUrl("user:pass@bus.example:4222")).toBe("bus.example:4222");
+  });
+
+  it("redacts every entry of a comma-separated server list", () => {
+    expect(redactNatsUrl("nats://u:p@a:4222,nats://v:q@b:4222")).toBe(
+      "nats://a:4222, nats://b:4222"
+    );
+  });
+
+  it("removes everything up to the last @ of the authority", () => {
+    expect(redactNatsUrl("nats://u:p@ss@bus.example:4222")).toBe("nats://bus.example:4222");
+  });
+
+  it("keeps an @ that is not part of the authority", () => {
+    const url = "nats://bus.example:4222/events/@v1";
+    expect(redactNatsUrl(url)).toBe(url);
+  });
+
+  it("leaves a credential-less URL unchanged", () => {
+    expect(redactNatsUrl("nats://bus.example:4222")).toBe("nats://bus.example:4222");
+  });
 });
