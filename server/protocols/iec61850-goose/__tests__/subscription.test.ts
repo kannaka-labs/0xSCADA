@@ -20,7 +20,7 @@ import {
   detectRawSocketCapability,
   type GooseCaptureBackend,
 } from "../index.js";
-import { parseGooseFrame } from "../frame-parser.js";
+import { parseGooseFrame, GooseParseError } from "../frame-parser.js";
 import type { GooseTagUpdate } from "../types.js";
 import { canonicalFrame, data, buildPdu, buildFrame, tlv } from "./fixtures.js";
 
@@ -402,13 +402,16 @@ describe("GooseSubscription — BOOLEAN_ARRAY members (#41)", () => {
   });
 
   it("rejects a bitstring where a booleanarray is declared, and the reverse", () => {
-    const bitstring = tlv(0x84, Buffer.from([3, 0xb0]));
+    // Four content octets: past the Quality heuristic (2..3), so a real bitstring.
+    const bitstring = tlv(0x84, Buffer.from([0, 0xb0, 0, 0]));
     const sub = new GooseSubscription(config);
-    const wrong = sub.validate(
-      parseGooseFrame(canonicalFrame({ allData: [data.boolean(true), bitstring] })),
-      1_700_000_000_010,
+    const wrongFrame = parseGooseFrame(
+      canonicalFrame({ allData: [data.boolean(true), bitstring] }),
     );
+    expect(wrongFrame.pdu.allData[1].type).toBe("bitstring");
+    const wrong = sub.validate(wrongFrame, 1_700_000_000_010);
     expect(wrong.accepted).toBe(false);
+    if (!wrong.accepted) expect(wrong.reason).toBe("dataset_shape");
 
     const bitSub = new GooseSubscription({
       ...baseConfig,
@@ -422,5 +425,15 @@ describe("GooseSubscription — BOOLEAN_ARRAY members (#41)", () => {
       1_700_000_000_010,
     );
     expect(reverse.accepted).toBe(false);
+  });
+
+  it("refuses the whole frame when a nested booleanarray is malformed", () => {
+    // Before #41 a 0x8e inside a structure was carried raw and never threw.
+    // It is now decoded, so an unused-bit count above 7 is a parse error for
+    // the frame: a malformed member is not passed on as data.
+    const malformed = tlv(0xa2, tlv(0x8e, Buffer.from([8, 0])));
+    expect(() =>
+      parseGooseFrame(canonicalFrame({ allData: [data.boolean(true), malformed] })),
+    ).toThrow(GooseParseError);
   });
 });
