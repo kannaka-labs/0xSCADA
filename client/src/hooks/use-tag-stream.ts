@@ -12,6 +12,7 @@ import {
   buildWebSocketProtocols,
   useApiCredential,
 } from "../lib/api-credential";
+import { webSocketUrl } from "../lib/base-path";
 
 export interface TagValue {
   tagName: string;
@@ -94,10 +95,7 @@ export function useTagStream(options: UseTagStreamOptions = {}): UseTagStreamRet
   const reconnectRef = useRef<ReturnType<typeof setTimeout>>();
   const mountedRef = useRef(true);
 
-  const getWsUrl = useCallback(() => {
-    const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
-    return `${proto}//${window.location.host}/ws/tags`;
-  }, []);
+  const getWsUrl = useCallback(() => webSocketUrl("/ws/tags"), []);
 
   const send = useCallback((data: object) => {
     if (wsRef.current?.readyState === WebSocket.OPEN) {

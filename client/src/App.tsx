@@ -6,11 +6,13 @@
  */
 
 import React from 'react';
-import { Router, Route, Link } from 'wouter';
+import { Router, Route, Link, Switch } from 'wouter';
+import { BASE_PATH } from './lib/base-path';
 
 // Existing pages
 import LiveDashboard from './pages/live-dashboard';
 import PIDView from './pages/pid-view';
+import PlantOverview from './pages/plant-overview';
 
 // New wave feature pages (issue #277)
 import GatewayManagement from './pages/gateway-management';
@@ -27,7 +29,20 @@ import ValidatorDashboard from './pages/ValidatorDashboard';
 // Slashing & Liveness Visualizer (issue #456)
 import SlashingVisualizer from './pages/SlashingVisualizer';
 
-const App: React.FC = () => {
+/**
+ * The plant operations screen fills its frame and brings its own header, so it
+ * renders without the application navigation. Everything else keeps the shell.
+ */
+const App: React.FC = () => (
+  <Router base={BASE_PATH === '/' ? '' : BASE_PATH}>
+    <Switch>
+      <Route path="/plant" component={PlantOverview} />
+      <Route component={Shell} />
+    </Switch>
+  </Router>
+);
+
+const Shell: React.FC = () => {
   return (
     <div style={{ backgroundColor: '#0a0a0a', minHeight: '100vh', color: '#e5e5e5' }}>
       {/* Navigation Header */}
@@ -94,7 +109,7 @@ const App: React.FC = () => {
 
       {/* Main Content */}
       <main>
-        <Router>
+        <Switch>
           <Route path="/" component={LiveDashboard} />
           <Route path="/dashboard" component={LiveDashboard} />
           <Route path="/pid" component={PIDView} />
@@ -128,7 +143,7 @@ const App: React.FC = () => {
               </Link>
             </div>
           </Route>
-        </Router>
+        </Switch>
       </main>
     </div>
   );

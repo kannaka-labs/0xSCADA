@@ -242,13 +242,43 @@ export const MANAGED_SERVICES: readonly ManagedServiceEntry[] = [
 ];
 
 /**
- * Initialize every service in `MANAGED_SERVICES`, in order.
+ * Keys of the services this process starts. `null` means all of them, which
+ * is the full profile and the historical behaviour. A runtime profile narrows
+ * it once, before boot, through `selectManagedServices`.
+ */
+let selectedServiceKeys: ReadonlySet<string> | null = null;
+
+/**
+ * Restrict the boot sequence and the health surface to the named services.
+ * Must be called before `initializeServices()`. Unknown keys throw, so a
+ * renamed service cannot silently drop out of a profile.
+ */
+export function selectManagedServices(keys: readonly string[] | null): void {
+  if (keys === null) {
+    selectedServiceKeys = null;
+    return;
+  }
+  const known = new Set(MANAGED_SERVICES.map((entry) => entry.key));
+  for (const key of keys) {
+    if (!known.has(key)) throw new Error(`Unknown managed service "${key}"`);
+  }
+  selectedServiceKeys = new Set(keys);
+}
+
+function activeServices(): readonly ManagedServiceEntry[] {
+  const selected = selectedServiceKeys;
+  if (selected === null) return MANAGED_SERVICES;
+  return MANAGED_SERVICES.filter((entry) => selected.has(entry.key));
+}
+
+/**
+ * Initialize every selected service in `MANAGED_SERVICES`, in order.
  *
  * Called exactly once, by `server/index.ts`, after `registerRoutes` has
  * installed the order-sensitive wiring and before the HTTP listener opens.
  */
 export async function initializeServices(): Promise<void> {
-  for (const entry of MANAGED_SERVICES) {
+  for (const entry of activeServices()) {
     try {
       await entry.service.initialize();
       console.log(`✓ ${entry.name} service initialized`);
@@ -264,12 +294,12 @@ export async function initializeServices(): Promise<void> {
 /**
  * Aggregate health for every service in the single startup path.
  *
- * The keys are exactly the keys of `MANAGED_SERVICES` — a service that is
- * booted is reported on, and nothing else is. Redis/cache health is reported
- * by `server/health/` under `redis`; it is not started by this path, so it is
- * not claimed here. The former `flux` entry returned a hard-coded
- * `healthy: true` from a try block that could not throw, which asserted
- * nothing about the integration, and is gone.
+ * The keys are exactly the keys of the services this process boots — a
+ * service that is booted is reported on, and nothing else is. Redis/cache
+ * health is reported by `server/health/` under `redis`; it is not started by
+ * this path, so it is not claimed here. The former `flux` entry returned a
+ * hard-coded `healthy: true` from a try block that could not throw, which
+ * asserted nothing about the integration, and is gone.
  */
 export async function getServicesHealthStatus(): Promise<{
   [serviceName: string]: { healthy: boolean; message: string };
@@ -277,7 +307,7 @@ export async function getServicesHealthStatus(): Promise<{
   const results: { [key: string]: { healthy: boolean; message: string } } = {};
 
   await Promise.all(
-    MANAGED_SERVICES.map(async (entry) => {
+    activeServices().map(async (entry) => {
       try {
         const { healthy, message } = await entry.service.healthCheck();
         results[entry.key] = { healthy, message };

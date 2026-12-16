@@ -11,6 +11,7 @@
 
 import { useState, useCallback, useMemo } from "react";
 import { useWebSocket, type ConnectionStatus, type WebSocketMessage } from "./use-websocket";
+import { webSocketUrl } from "../lib/base-path";
 
 // =============================================================================
 // TYPES
@@ -83,9 +84,7 @@ export interface StreamMetrics {
 // =============================================================================
 
 function buildWebSocketUrl(filter: EventFilter): string {
-  const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
-  const host = window.location.host;
-  const baseUrl = `${protocol}//${host}/ws/events`;
+  const baseUrl = webSocketUrl("/ws/events");
 
   const params = new URLSearchParams();
   filter.siteIds?.forEach((id) => params.append("siteId", id));
