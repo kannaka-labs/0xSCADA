@@ -14,10 +14,16 @@ class NatsPublisher {
   private url: string;
 
   constructor() {
-    this.url = process.env.NATS_URL || "nats://swarm.ninja-portal.com:4222";
+    // Opt-in: without an explicit URL the shared bus must stay untouched
+    // (issue #738 - a local dev server used to publish to the public swarm).
+    this.url = (process.env.NATS_URL || "").trim();
   }
 
   async connect() {
+    if (!this.url) {
+      log("NATS disabled: NATS_URL not set", "nats");
+      return;
+    }
     try {
       this.nc = await connect({ servers: this.url });
       log(`✅ NATS connected to ${this.url}`, "nats");
