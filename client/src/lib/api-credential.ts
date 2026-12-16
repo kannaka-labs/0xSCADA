@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { appPath, isApiPath } from "./base-path";
 
 export const API_CREDENTIAL_SESSION_KEY = "oxscada.api-key";
 export const OXSCADA_WEBSOCKET_PROTOCOL = "oxscada.v1";
@@ -97,8 +98,13 @@ export function buildApiHeaders(
   return headers;
 }
 
+/**
+ * Fetch a same-origin API path. Callers pass the unprefixed `/api/...` path;
+ * the build's URL prefix is added here so no call site needs to know it.
+ */
 export function apiFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
-  return fetch(input, {
+  const target = typeof input === "string" && isApiPath(input) ? appPath(input) : input;
+  return fetch(target, {
     ...init,
     headers: buildApiHeaders(input, init),
   });

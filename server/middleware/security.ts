@@ -2,21 +2,47 @@
  * Security middleware
  */
 import type { Request, Response, NextFunction } from 'express';
+import { framePolicy, type FramePolicy } from '../config/deployment';
 
-export const securityHeaders = (req: Request, res: Response, next: NextFunction) => {
-  // Security headers
-  res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('X-Frame-Options', 'DENY');
-  res.setHeader('X-XSS-Protection', '1; mode=block');
-  res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
-  // Relaxed CSP in dev for Vite HMR + inline scripts/styles
-  if (process.env.NODE_ENV === 'development') {
-    res.setHeader('Content-Security-Policy', "default-src 'self' 'unsafe-inline' 'unsafe-eval' https://unpkg.com; connect-src 'self' ws://localhost:* wss://localhost:*");
-  } else {
-    res.setHeader('Content-Security-Policy', "default-src 'self'");
-  }
-  next();
-};
+const DEVELOPMENT_CSP =
+  "default-src 'self' 'unsafe-inline' 'unsafe-eval' https://unpkg.com; connect-src 'self' ws://localhost:* wss://localhost:*";
+
+// `default-src 'self'` already covers what the built client needs: its
+// scripts and stylesheets are same-origin files, and a same-origin `ws:` or
+// `wss:` URL matches `'self'` for connect-src. It does not cover inline
+// `<style>` or `<script>` blocks, so the client ships none.
+const PRODUCTION_CSP = "default-src 'self'";
+
+/**
+ * Build the header middleware for one framing policy. The policy is resolved
+ * once, at construction, so a malformed FRAME_ANCESTORS stops startup instead
+ * of failing on the first request.
+ */
+export function createSecurityHeaders(policy: FramePolicy = framePolicy()) {
+  return (req: Request, res: Response, next: NextFunction) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    if (policy.xFrameOptions) {
+      res.setHeader('X-Frame-Options', policy.xFrameOptions);
+    }
+    res.setHeader('X-XSS-Protection', '1; mode=block');
+    res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    // Relaxed CSP in dev for Vite HMR + inline scripts/styles
+    const base = process.env.NODE_ENV === 'development' ? DEVELOPMENT_CSP : PRODUCTION_CSP;
+    // `frame-ancestors` does not fall back to `default-src`, so it is only
+    // present when a framing policy was configured.
+    res.setHeader(
+      'Content-Security-Policy',
+      policy.frameAncestors ? `${base}; frame-ancestors ${policy.frameAncestors}` : base,
+    );
+    next();
+  };
+}
+
+/** Default headers: framing denied, exactly as before FRAME_ANCESTORS existed. */
+export const securityHeaders = createSecurityHeaders({
+  xFrameOptions: 'DENY',
+  frameAncestors: null,
+});
 
 interface RateLimitConfig {
   windowMs: number;

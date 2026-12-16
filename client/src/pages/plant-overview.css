@@ -1,0 +1,681 @@
+/*
+ * Plant operations screen.
+ *
+ * High-performance HMI conventions (ISA-101): a grey, low-contrast canvas,
+ * no decoration, and colour reserved for abnormal conditions. Every alarm
+ * colour is paired with a shape and a priority number, so the screen reads
+ * the same for a colour-blind operator and on a washed-out display.
+ *
+ * Sized to be usable in a 1280x720 frame.
+ */
+
+.pl-root {
+  --pl-canvas: #b4b9bf;
+  --pl-panel: #cfd3d7;
+  --pl-panel-head: #c2c7cc;
+  --pl-line: #8a9199;
+  --pl-text: #1b2126;
+  --pl-muted: #4a545d;
+  --pl-value: #0d2b4e;
+  --pl-stale: #6d767e;
+  --pl-critical: #c8102e;
+  --pl-high: #e06c00;
+  --pl-medium: #e3c000;
+  --pl-low: #2a8fa8;
+  --pl-info: #5c6670;
+  --pl-bad-quality: #a3009a;
+
+  position: fixed;
+  inset: 0;
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr);
+  background: var(--pl-canvas);
+  color: var(--pl-text);
+  font-family: "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
+  font-size: 12px;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+}
+
+.pl-root button {
+  font: inherit;
+  color: inherit;
+}
+
+/* ── Header ─────────────────────────────────────────────────────────────── */
+
+.pl-header {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 5px 10px;
+  background: #9ea5ac;
+  border-bottom: 1px solid var(--pl-line);
+  white-space: nowrap;
+}
+
+.pl-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.pl-header-item {
+  color: var(--pl-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pl-header-item strong {
+  color: var(--pl-text);
+  font-weight: 600;
+}
+
+.pl-spacer {
+  flex: 1;
+}
+
+.pl-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px;
+  border: 1px solid var(--pl-line);
+  background: var(--pl-panel);
+  font-weight: 600;
+}
+
+.pl-link-dot {
+  width: 9px;
+  height: 9px;
+  border: 1px solid var(--pl-text);
+  background: var(--pl-text);
+}
+
+.pl-link[data-state="connecting"] .pl-link-dot {
+  background: transparent;
+}
+
+.pl-link[data-state="disconnected"] {
+  background: var(--pl-critical);
+  border-color: #7d0a1c;
+  color: #fff;
+}
+
+.pl-link[data-state="disconnected"] .pl-link-dot {
+  background: transparent;
+  border-color: #fff;
+}
+
+.pl-key-button {
+  padding: 2px 8px;
+  border: 1px solid var(--pl-line);
+  background: var(--pl-panel);
+  cursor: pointer;
+}
+
+.pl-key-row {
+  display: flex;
+  padding: 6px 10px;
+  background: #111827;
+}
+
+/* ── Status and alarm banner ────────────────────────────────────────────── */
+
+.pl-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 30px;
+  padding: 3px 10px;
+  border-bottom: 1px solid var(--pl-line);
+  background: var(--pl-panel-head);
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.pl-banner[data-kind="quiet"] {
+  color: var(--pl-muted);
+}
+
+.pl-banner[data-kind="nodata"] {
+  background: #2b3138;
+  color: #fff;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.pl-banner-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 600;
+}
+
+.pl-banner-counts {
+  margin-left: auto;
+  display: flex;
+  gap: 12px;
+  color: var(--pl-muted);
+}
+
+.pl-banner[data-kind="nodata"] .pl-banner-counts {
+  color: #d5dade;
+}
+
+/* ── Alarm priority marker: colour, shape and number together ───────────── */
+
+.pl-pri {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  color: #fff;
+  background: var(--pl-info);
+}
+
+.pl-pri[data-severity="critical"] {
+  background: var(--pl-critical);
+}
+
+.pl-pri[data-severity="high"] {
+  background: var(--pl-high);
+  color: #000;
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+  padding-top: 4px;
+}
+
+.pl-pri[data-severity="medium"] {
+  background: var(--pl-medium);
+  color: #000;
+  border-radius: 50%;
+}
+
+.pl-pri[data-severity="low"] {
+  background: var(--pl-low);
+  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+}
+
+.pl-pri[data-unacked="true"] {
+  animation: pl-blink 1s steps(2, start) infinite;
+}
+
+@keyframes pl-blink {
+  50% {
+    opacity: 0.25;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pl-pri[data-unacked="true"] {
+    animation: none;
+    outline: 2px solid var(--pl-text);
+    outline-offset: 1px;
+  }
+}
+
+/* ── Main layout ────────────────────────────────────────────────────────── */
+
+.pl-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 356px;
+  gap: 6px;
+  padding: 6px;
+  min-height: 0;
+}
+
+.pl-areas {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-auto-rows: minmax(150px, 1fr);
+  gap: 6px;
+  min-height: 0;
+  overflow: auto;
+}
+
+.pl-side {
+  display: grid;
+  grid-template-rows: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 6px;
+  min-height: 0;
+}
+
+.pl-panel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--pl-panel);
+  border: 1px solid var(--pl-line);
+}
+
+.pl-panel-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 6px;
+  background: var(--pl-panel-head);
+  border-bottom: 1px solid var(--pl-line);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.pl-panel-head small {
+  margin-left: auto;
+  font-size: 11px;
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--pl-muted);
+}
+
+.pl-panel-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.pl-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  padding: 12px;
+  text-align: center;
+  color: var(--pl-muted);
+}
+
+.pl-empty-plant {
+  grid-column: 1 / -1;
+  grid-row: 1 / -1;
+  flex-direction: column;
+  gap: 6px;
+  border: 1px dashed var(--pl-line);
+  font-size: 14px;
+}
+
+.pl-empty-plant strong {
+  font-size: 18px;
+  letter-spacing: 0.06em;
+  color: var(--pl-text);
+}
+
+/* ── Analog rows ────────────────────────────────────────────────────────── */
+
+.pl-row {
+  display: grid;
+  grid-template-columns: 14px 60px minmax(0, 1fr) 54px 40px;
+  align-items: center;
+  gap: 3px;
+  width: 100%;
+  min-height: 18px;
+  padding: 0 3px;
+  border: 0;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.07);
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+.pl-row:hover {
+  background: rgba(0, 0, 0, 0.06);
+}
+
+.pl-row[aria-pressed="true"] {
+  background: #e4e7ea;
+  box-shadow: inset 3px 0 0 var(--pl-text);
+}
+
+.pl-row:focus-visible,
+.pl-chip:focus-visible,
+.pl-alarm-text:focus-visible,
+.pl-ack:focus-visible,
+.pl-range button:focus-visible {
+  outline: 2px solid var(--pl-text);
+  outline-offset: -2px;
+}
+
+.pl-tag {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pl-desc {
+  color: var(--pl-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pl-value {
+  justify-self: end;
+  padding: 0 3px;
+  font-weight: 700;
+  color: var(--pl-value);
+  white-space: nowrap;
+}
+
+.pl-unit {
+  color: var(--pl-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pl-value[data-severity="critical"] {
+  background: var(--pl-critical);
+  color: #fff;
+}
+
+.pl-value[data-severity="high"] {
+  background: var(--pl-high);
+  color: #000;
+}
+
+.pl-value[data-severity="medium"] {
+  background: var(--pl-medium);
+  color: #000;
+}
+
+.pl-value[data-severity="low"] {
+  background: var(--pl-low);
+  color: #fff;
+}
+
+.pl-value[data-quality="bad"],
+.pl-value[data-quality="uncertain"] {
+  outline: 1px dashed var(--pl-bad-quality);
+  outline-offset: -1px;
+}
+
+/* A stale value keeps its last number but must not look live. */
+.pl-value[data-stale="true"] {
+  color: var(--pl-stale);
+  font-weight: 400;
+  font-style: italic;
+  background: repeating-linear-gradient(
+    135deg,
+    transparent 0 3px,
+    rgba(0, 0, 0, 0.12) 3px 4px
+  );
+}
+
+/* ── Motor and discrete states ──────────────────────────────────────────── */
+
+.pl-states {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  padding: 4px;
+  border-top: 1px solid var(--pl-line);
+  max-height: 42%;
+  overflow: auto;
+  flex: none;
+}
+
+.pl-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 5px 1px 3px;
+  border: 1px solid var(--pl-line);
+  background: transparent;
+  font-size: 11px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.pl-chip[aria-pressed="true"] {
+  box-shadow: inset 0 -2px 0 var(--pl-text);
+}
+
+.pl-chip-lamp {
+  width: 10px;
+  height: 10px;
+  border: 1px solid var(--pl-text);
+  background: transparent;
+}
+
+/* Running is a filled dark lamp, stopped a hollow one. Neither is an
+   abnormal state, so neither is coloured. */
+.pl-chip[data-on="true"] .pl-chip-lamp {
+  background: var(--pl-text);
+}
+
+.pl-chip[data-on="true"] {
+  background: #e4e7ea;
+}
+
+.pl-chip-state {
+  font-weight: 700;
+}
+
+.pl-chip[data-stale="true"] {
+  color: var(--pl-stale);
+  font-style: italic;
+  border-style: dashed;
+}
+
+.pl-chip[data-stale="true"] .pl-chip-lamp {
+  border-style: dashed;
+  background: transparent;
+}
+
+.pl-chip[data-quality="bad"],
+.pl-chip[data-quality="uncertain"] {
+  border: 1px dashed var(--pl-bad-quality);
+}
+
+.pl-chip[data-severity="critical"] {
+  border-color: var(--pl-critical);
+  box-shadow: inset 0 0 0 1px var(--pl-critical);
+}
+
+.pl-chip[data-severity="high"] {
+  border-color: var(--pl-high);
+  box-shadow: inset 0 0 0 1px var(--pl-high);
+}
+
+/* ── Alarm list ─────────────────────────────────────────────────────────── */
+
+.pl-alarm {
+  display: grid;
+  grid-template-columns: 16px 54px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 6px;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.1);
+}
+
+.pl-alarm[data-state="acknowledged"] {
+  color: var(--pl-muted);
+}
+
+.pl-alarm-text {
+  display: block;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+.pl-alarm-text:disabled {
+  cursor: default;
+}
+
+.pl-alarm-name {
+  display: block;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pl-alarm-message {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pl-ack {
+  padding: 2px 8px;
+  border: 1px solid var(--pl-text);
+  background: #e4e7ea;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.pl-ack:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.pl-alarm-state {
+  font-size: 11px;
+  text-align: right;
+  max-width: 110px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pl-note {
+  padding: 4px 6px;
+  border-top: 1px solid var(--pl-line);
+  background: var(--pl-panel-head);
+  flex: none;
+}
+
+/* ── Trend ──────────────────────────────────────────────────────────────── */
+
+.pl-range {
+  margin-left: auto;
+  display: flex;
+  gap: 2px;
+}
+
+.pl-range button {
+  padding: 0 6px;
+  border: 1px solid var(--pl-line);
+  background: transparent;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.pl-range button[aria-pressed="true"] {
+  background: var(--pl-text);
+  border-color: var(--pl-text);
+  color: #fff;
+}
+
+.pl-trend-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 3px 6px 0;
+  white-space: nowrap;
+}
+
+.pl-trend-head .pl-desc {
+  flex: 1;
+}
+
+.pl-trend-now {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--pl-value);
+}
+
+.pl-trend-chart {
+  flex: 1;
+  min-height: 0;
+  margin: 0 4px 2px;
+  overflow: hidden;
+}
+
+.pl-trend-chart svg {
+  display: block;
+}
+
+.pl-trend-grid {
+  stroke: rgba(0, 0, 0, 0.16);
+  stroke-width: 1;
+}
+
+.pl-trend-axis {
+  fill: var(--pl-muted);
+  font-size: 10px;
+}
+
+.pl-trend-line {
+  fill: none;
+  stroke: var(--pl-text);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+
+.pl-trend-limit {
+  stroke-width: 1;
+  stroke-dasharray: 5 3;
+}
+
+.pl-trend-limit[data-severity="critical"] {
+  stroke: var(--pl-critical);
+}
+
+.pl-trend-limit[data-severity="high"] {
+  stroke: var(--pl-high);
+}
+
+.pl-trend-limit[data-severity="medium"] {
+  stroke: #9c8500;
+}
+
+.pl-trend-limit[data-severity="low"] {
+  stroke: var(--pl-low);
+}
+
+.pl-trend-limit[data-severity="info"] {
+  stroke: var(--pl-info);
+}
+
+.pl-trend-dot {
+  fill: var(--pl-text);
+}
+
+/* Narrow frames: stack the side column under the areas. */
+@media (max-width: 1000px) {
+  .pl-root {
+    position: static;
+    min-height: 100vh;
+    overflow: visible;
+  }
+
+  .pl-main {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pl-areas {
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    grid-auto-rows: minmax(220px, auto);
+    overflow: visible;
+  }
+
+  .pl-side {
+    grid-template-rows: 320px 280px;
+  }
+}

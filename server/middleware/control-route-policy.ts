@@ -74,6 +74,22 @@ export const CONTROL_ROUTE_POLICIES: readonly ControlRoutePolicy[] = Object.free
       + "Route-local guards enforce the exact per-action scope.",
   },
   {
+    id: "tag-ingest",
+    pathPrefix: "/api/v2/tags",
+    scopes: Object.freeze(["tags.ingest"]),
+    description:
+      "Push live tag values into the tag stream. A generic `write` key cannot "
+      + "feed process data; the route-local guard enforces the same scope.",
+  },
+  {
+    id: "plant-alarm-acknowledgement",
+    pathPrefix: "/api/v2/plant/alarms",
+    scopes: Object.freeze(["alarms.acknowledge"]),
+    description:
+      "Acknowledge an alarm from the plant operations screen, recording the "
+      + "operator name alongside the key name.",
+  },
+  {
     id: "marketplace-control",
     pathPrefix: "/api/marketplace",
     scopes: Object.freeze([
