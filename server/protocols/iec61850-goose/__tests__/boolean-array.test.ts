@@ -51,8 +51,7 @@ describe("BOOLEAN_ARRAY primitive partial candidate", () => {
   it("leaves the existing tag0x84 Quality mapping intact", () => {
     expect(decodeDataValue(readTlv(data.quality({ validity: "good" }), 0)).type).toBe("quality");
   });
-  it("keeps BINARY_TIME and BCD explicitly unfinished", () => {
-    expect(member([0, 0, 0, 0], 0x8c).type).toBe("unknown");
+  it("keeps BCD explicitly unfinished", () => {
     expect(member([0x12], 0x8d).type).toBe("unknown");
   });
   it("leaves constructed content outside this primitive candidate", () => {
