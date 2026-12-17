@@ -136,16 +136,27 @@ export class FieldSimulator {
   private isInitialized = false;
 
   constructor() {
+    // Issue #738: simulated plant data must not reach a shared bus by default.
+    // Development keeps the convenience default; anywhere else is opt-in.
+    const explicit = process.env.SIMULATOR_ENABLED;
     this.config = {
-      enabled: process.env.SIMULATOR_ENABLED !== "false",
+      enabled:
+        explicit === "true" ||
+        (explicit !== "false" && process.env.NODE_ENV === "development"),
       eventIntervalMs: parseInt(process.env.SIMULATOR_INTERVAL_MS || "10000"),
       analogIntervalMs: positiveIntervalMs(process.env.SIMULATOR_ANALOG_INTERVAL_MS, 2000),
     };
   }
 
   async initialize() {
+    const explicit = process.env.SIMULATOR_ENABLED;
+    log(
+      `Field simulator ${this.config.enabled ? "enabled" : "disabled"} ` +
+        `(SIMULATOR_ENABLED=${explicit ?? "unset"}, NODE_ENV=${process.env.NODE_ENV ?? "unset"})`,
+      "simulator",
+    );
     if (!this.config.enabled) {
-      log("⚠️  Field simulator disabled", "simulator");
+      log("⚠️  Field simulator disabled (set SIMULATOR_ENABLED=true to enable)", "simulator");
       return;
     }
 
