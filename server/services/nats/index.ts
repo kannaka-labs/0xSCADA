@@ -6,6 +6,7 @@ import {
   type ScadaEventWire,
 } from "../../../shared/wire-schema/scada-event";
 import { anchorsToNode } from "../../bridge/anchor-backend";
+import { natsConnectOptions, redactNatsUrl } from "./options";
 
 const sc = StringCodec();
 
@@ -16,20 +17,22 @@ class NatsPublisher {
   constructor() {
     // Opt-in: without an explicit URL the shared bus must stay untouched
     // (issue #738 - a local dev server used to publish to the public swarm).
-    this.url = (process.env.NATS_URL || "").trim();
+    this.url = natsConnectOptions().servers;
   }
 
   async connect() {
-    if (!this.url) {
+    const opts = natsConnectOptions();
+    if (!opts.servers) {
       log("NATS disabled: NATS_URL not set", "nats");
       return;
     }
+    const where = `${redactNatsUrl(opts.servers)} as ${opts.user || "anonymous"}`;
     try {
-      this.nc = await connect({ servers: this.url });
-      log(`✅ NATS connected to ${this.url}`, "nats");
+      this.nc = await connect(opts);
+      log(`✅ NATS connected to ${where}`, "nats");
     } catch (err) {
       this.nc = null;
-      logError(err, `❌ NATS connection failed (${this.url})`);
+      logError(err, `❌ NATS connection failed (${where})`);
     }
   }
 
