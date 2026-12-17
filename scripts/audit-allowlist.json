@@ -1,0 +1,10 @@
+{
+  "exceptions": [
+    {
+      "advisory": "GHSA-mrhx-c7xc-m3w5",
+      "paths": ["node_modules/hardhat"],
+      "reason": "zod < 4.6.6 (memory exhaustion on oversized collections). The application itself is on zod 4.6.7. Hardhat 3 still requires zod 3 and keeps its own copy; its maintainers declined the upgrade for now (NomicFoundation/hardhat#8817) because hardhat validates its own config and local signing requests, not untrusted input. Hardhat is the contract build tool here and serves no request. Remove this when hardhat ships on zod 4.",
+      "expires": "2027-03-31"
+    }
+  ]
+}
