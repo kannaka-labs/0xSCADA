@@ -27,7 +27,7 @@ export const AppConfigSchema = z.object({
     password: z.string().default(''),
     ssl: z.boolean().default(false),
     poolSize: z.coerce.number().default(10),
-  }).default({}),
+  }).prefault({}),
 
   gateway: z.object({
     opcuaEndpoint: z.string().optional(),
@@ -35,7 +35,7 @@ export const AppConfigSchema = z.object({
     modbusPort: z.coerce.number().default(502),
     scanRateMs: z.coerce.number().default(1000),
     enabled: z.boolean().default(true),
-  }).default({}),
+  }).prefault({}),
 
   pipeline: z.object({
     batchSize: z.coerce.number().default(100),
@@ -43,14 +43,14 @@ export const AppConfigSchema = z.object({
     maxQueueDepth: z.coerce.number().default(10000),
     enableBlockchainAnchor: z.boolean().default(true),
     enableHistorian: z.boolean().default(true),
-  }).default({}),
+  }).prefault({}),
 
   blockchain: z.object({
     rpcUrl: z.string().default('http://localhost:8545'),
     chainId: z.coerce.number().default(31337),
     contractAddress: z.string().optional(),
     privateKey: z.string().optional(),
-  }).default({}),
+  }).prefault({}),
 
   auth: z.object({
     jwtSecret: z.string().min(16).default('change-me-in-production-please'),
@@ -58,27 +58,27 @@ export const AppConfigSchema = z.object({
     enableApiKeys: z.boolean().default(false),
     enable2FA: z.boolean().default(false),
     sessionSecret: z.string().default('session-change-me'),
-  }).default({}),
+  }).prefault({}),
 
   rateLimit: z.object({
     windowMs: z.coerce.number().default(60000),
     maxRequests: z.coerce.number().default(100),
-  }).default({}),
+  }).prefault({}),
 
   cors: z.object({
     origins: z.array(z.string()).default(['http://localhost:3000', 'http://localhost:5173']),
-  }).default({}),
+  }).prefault({}),
 
   logging: z.object({
     level: z.enum(['debug', 'info', 'warn', 'error']).default('info'),
     json: z.boolean().default(false),
-  }).default({}),
+  }).prefault({}),
 
   healthCheck: z.object({
     enabled: z.boolean().default(true),
     intervalMs: z.coerce.number().default(30000),
     cacheTtlMs: z.coerce.number().default(10000),
-  }).default({}),
+  }).prefault({}),
 
   secrets: z.object({
     /** Provider: env | file | vault */
@@ -89,7 +89,7 @@ export const AppConfigSchema = z.object({
     vaultUrl: z.string().optional(),
     /** Vault token (for vault provider) */
     vaultToken: z.string().optional(),
-  }).default({}),
+  }).prefault({}),
 });
 
 export type AppConfig = z.infer<typeof AppConfigSchema>;

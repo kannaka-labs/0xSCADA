@@ -188,7 +188,7 @@ export const Dnp3OutstationConfigSchema = z.object({
       counter: z.enum(["no-time", "absolute-time"]).default("absolute-time"),
       analog: z.enum(["no-time", "absolute-time"]).default("absolute-time"),
     })
-    .default({}),
+    .prefault({}),
   /** SAv5 user whose Control Direction Session Key protects critical requests. */
   sav5UserNumber: z.number().int().min(1).max(0xffff).default(1),
   /**
@@ -201,7 +201,7 @@ export const Dnp3OutstationConfigSchema = z.object({
       enabled: z.boolean().default(false),
       selectTimeoutMs: z.number().int().positive().default(5000),
     })
-    .default({}),
+    .prefault({}),
   /** Point map. */
   pointMap: Dnp3PointMapConfigSchema.default({ points: [] }),
 });

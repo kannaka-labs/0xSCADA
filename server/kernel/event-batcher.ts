@@ -28,7 +28,7 @@ export const EventSchema = z.object({
   /** Optional: The actual event payload (not included in hash) */
   payload: z.any().optional(),
   /** Optional: Additional metadata */
-  metadata: z.record(z.any()).optional(),
+  metadata: z.record(z.string(), z.any()).optional(),
 });
 
 export type Event = z.infer<typeof EventSchema>;

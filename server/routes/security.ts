@@ -13,9 +13,9 @@ const HSMOperationSchema = z.object({
 
 const KernelEventSchema = z.object({
   eventType: z.string(),
-  payload: z.record(z.any()),
+  payload: z.record(z.string(), z.any()),
   priority: z.enum(["low", "medium", "high", "critical"]).default("medium"),
-  metadata: z.record(z.any()).optional(),
+  metadata: z.record(z.string(), z.any()).optional(),
 });
 
 const MerkleProofSchema = z.object({

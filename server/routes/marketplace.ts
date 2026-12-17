@@ -39,7 +39,7 @@
 import { Router } from "express";
 import type { Request, Response } from "express";
 import { z } from "zod";
-import { fromZodError } from "zod-validation-error/v3";
+import { fromZodError } from "zod-validation-error/v4";
 import {
   controlPlanePrincipal,
   requireControlPlaneAccess,
@@ -113,6 +113,7 @@ const ManifestSchema = z.object({
   requiredCapabilities: z.array(CapabilitySchema).max(10).default([]),
   configSchema: z
     .record(
+      z.string(),
       z.object({
         type: z.enum(["string", "number", "boolean", "select"]),
         description: z.string().max(500),
@@ -122,17 +123,17 @@ const ManifestSchema = z.object({
       }).strict(),
     )
     .default({}),
-  dependencies: z.record(z.string().max(64)).default({}),
+  dependencies: z.record(z.string(), z.string().max(64)).default({}),
   tags: z.array(z.string().max(64)).max(20).default([]),
 }).strict();
 
 const InstallSchema = z.object({
-  config: z.record(ConfigValueSchema).default({}),
+  config: z.record(z.string(), ConfigValueSchema).default({}),
   grants: z.array(CapabilitySchema).max(10).optional(),
 }).strict();
 
 const ConfigureSchema = z.object({
-  config: z.record(ConfigValueSchema),
+  config: z.record(z.string(), ConfigValueSchema),
 }).strict();
 
 const InvokeSchema = z.object({

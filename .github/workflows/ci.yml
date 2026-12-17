@@ -102,7 +102,9 @@ jobs:
           cache: 'npm'
       - run: npm ci
       - name: Enforce npm audit (high and critical)
-        run: npm audit --audit-level=high
+        # Fails on any high or critical finding that is not one of the written,
+        # dated exceptions in scripts/audit-allowlist.json.
+        run: node scripts/audit-gate.mjs
 
   blueprint-runtime-arm:
     name: Blueprint Runtime ARM p99 + allocation (constrained proxy)
