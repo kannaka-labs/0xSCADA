@@ -19,6 +19,7 @@
  */
 
 import { decodeBooleanArrayContent } from "./boolean-array.js";
+import { decodeBinaryTimeContent } from "./binary-time.js";
 
 import {
   GOOSE_ETHERTYPE,
@@ -280,6 +281,11 @@ export function decodeDataValue(tlv: BerTlv): GooseDataValue {
       }
       return { type: "bitstring", value: { bits, unusedBits } };
     }
+    case DATA_TAG.BINARY_TIME: {
+      const decoded = decodeBinaryTimeContent(tlv.content);
+      if (decoded.ok === false) throw new GooseParseError("BINARY_TIME: " + decoded.code);
+      return { type: "binarytime", value: decoded.value };
+    }
     case DATA_TAG.BOOLEAN_ARRAY: {
       const decoded = decodeBooleanArrayContent(tlv.content);
       if (decoded.ok === false) {
@@ -297,7 +303,7 @@ export function decodeDataValue(tlv: BerTlv): GooseDataValue {
     case DATA_TAG.STRUCTURE:
       return { type: "structure", value: readChildren(tlv.content).map(decodeDataValue) };
     default:
-      // TODO(#465): BINARY_TIME and BCD not yet decoded — surfaced raw.
+      // TODO(#465): BCD not yet decoded — surfaced raw.
       return { type: "unknown", tag: tlv.tag, raw: Buffer.from(tlv.content) };
   }
 }

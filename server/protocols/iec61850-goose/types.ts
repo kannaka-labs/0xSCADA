@@ -1,3 +1,5 @@
+import type { GooseBinaryTime } from "./binary-time.js";
+
 /**
  * IEC 61850 GOOSE — shared types.
  *
@@ -58,8 +60,8 @@ export interface GooseQuality {
 /**
  * Discriminated union of decoded GOOSE dataset member values.
  * Mirrors the IEC 61850-8-1 `Data` CHOICE (only the common encodings the
- * subscriber needs are implemented; primitive BOOLEAN_ARRAY is decoded, while
- * BINARY_TIME and BCD still use the raw fallback).
+ * subscriber needs are implemented; primitive BOOLEAN_ARRAY and BINARY_TIME
+ * are decoded, while BCD still uses the raw fallback).
  */
 export type GooseDataValue =
   | { type: "boolean"; value: boolean }
@@ -68,6 +70,7 @@ export type GooseDataValue =
   | { type: "float"; value: number }
   | { type: "bitstring"; value: { bits: boolean[]; unusedBits: number } }
   | { type: "booleanarray"; value: boolean[] }
+  | { type: "binarytime"; value: GooseBinaryTime }
   | { type: "quality"; value: GooseQuality }
   | { type: "octetstring"; value: Buffer }
   | { type: "visiblestring"; value: string }
