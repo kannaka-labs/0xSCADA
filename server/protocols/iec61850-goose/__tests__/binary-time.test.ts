@@ -33,6 +33,13 @@ describe("BINARY_TIME nominal-day partial continuation", () => {
   it("rejects day overflow instead of silently rolling to tomorrow", () => {
     expect(() => member([5, 38, 92, 0])).toThrow("MILLISECONDS_RANGE");
   });
+  it("applies the same day limit to the dated form, and keeps its last millisecond", () => {
+    expect(() => member([5, 38, 92, 0, 0, 1])).toThrow("MILLISECONDS_RANGE");
+    expect(member([5, 38, 91, 255, 0, 1])).toMatchObject({ value: { isoTimestamp: "1984-01-02T23:59:59.999Z" } });
+  });
+  it("rejects a frame whose only fault is an out-of-range time, at the top level", () => {
+    expect(() => parsed([5, 38, 92, 0])).toThrow(GooseParseError);
+  });
   it("does not turn a malformed unsigned field into a negative time", () => {
     expect(() => member([255, 255, 255, 255])).toThrow(GooseParseError);
   });
