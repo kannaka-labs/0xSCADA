@@ -41,7 +41,7 @@ const CapacityPlanningSchema = z.object({
   timeHorizon: z.enum(['short', 'medium', 'long']).optional(),
   scenario: z.enum(['current', 'growth', 'stress']).optional(),
   metrics: z.array(z.string()).optional(),
-  constraints: z.record(z.unknown()).optional(),
+  constraints: z.record(z.string(), z.unknown()).optional(),
 });
 
 function errorMessage(error: unknown): string {

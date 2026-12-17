@@ -13,7 +13,7 @@
 import { Router, type Request, type Response } from "express";
 import { rateLimit as expressRateLimit } from "express-rate-limit";
 import { z } from "zod";
-import { fromZodError } from "zod-validation-error/v3";
+import { fromZodError } from "zod-validation-error/v4";
 import { rateLimitMiddleware } from "../middleware/api-gateway";
 import {
   controlPlanePrincipal,

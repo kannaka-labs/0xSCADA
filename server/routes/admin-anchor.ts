@@ -35,7 +35,7 @@
 import { Router } from 'express';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
-import { fromZodError } from 'zod-validation-error/v3';
+import { fromZodError } from 'zod-validation-error/v4';
 import { anchorSwitch, type AnchorBackend } from '../bridge/anchor-switch';
 import {
   dispatchAnchorAuditEvent,

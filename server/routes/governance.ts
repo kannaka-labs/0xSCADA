@@ -25,7 +25,7 @@ const CapacityPlanningSchema = z.object({
   timeHorizon: z.enum(["short", "medium", "long"]), // 1 month, 6 months, 1+ year
   scenario: z.enum(["current", "growth", "stress"]),
   metrics: z.array(z.string()),
-  constraints: z.record(z.any()).optional(),
+  constraints: z.record(z.string(), z.any()).optional(),
 });
 
 // Federation endpoints
