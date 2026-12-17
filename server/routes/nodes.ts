@@ -766,9 +766,12 @@ function handleClientError(err: unknown, res: Response, nodeId: string, key: str
  *     (height / peers / mempool / Kuramoto phase / uptime_ticks) carries no
  *     per-slot attestation duty outcome at all. It also keeps only the latest
  *     sample — there is no history.
- *   - `server/blockchain.ts` is a declared stub: `isConnected()` returns false
- *     and `getBlockchainHealth()` reports "Not implemented". Chain integration
- *     is opt-in via ENABLE_BLOCKCHAIN and there is no attestation RPC behind it.
+ *   - `server/blockchain.ts` is a liveness probe, not an attestation feed:
+ *     `getBlockchainHealth()` reports the block number and network id from the
+ *     configured RPC endpoint (2s timeout, 5s cache), and `isConnected()`
+ *     mirrors the last probe result (false until one succeeds). Chain
+ *     integration is opt-in via ENABLE_BLOCKCHAIN and there is no attestation
+ *     RPC behind it.
  *   - The cross-node state surface above proxies a validator's view of a state
  *     key. It is a point-in-time signed read, not a per-slot duty log, so it
  *     cannot answer "did validator N attest in slot S?" either.
