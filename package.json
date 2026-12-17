@@ -83,8 +83,14 @@
     "hardhat": {
       "adm-zip": "0.6.1"
     },
+    "ethers": {
+      "ws": "^8.23.0"
+    },
+    "sqlite3": {
+      "tar": "^8.0.2"
+    },
     "sparkplug-payload": {
-      "protobufjs": "8.7.1"
+      "protobufjs": "8.8.1"
     }
   },
   "engines": {
