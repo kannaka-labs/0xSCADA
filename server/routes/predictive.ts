@@ -27,7 +27,7 @@
 import { Router } from "express";
 import type { Request, Response, RequestHandler } from "express";
 import { z } from "zod";
-import { fromZodError } from "zod-validation-error";
+import { fromZodError } from "zod-validation-error/v4";
 import { rateLimitMiddleware } from "../middleware/api-gateway";
 import {
   controlPlanePrincipal,
@@ -128,7 +128,7 @@ const ThresholdsSchema = z
     ewmaAlpha: z.number().gt(0).lte(1),
     ewmaL: z.number().positive(),
     iqrMultiplier: z.number().positive(),
-    ensembleWeights: z.record(z.number().min(0).finite()),
+    ensembleWeights: z.record(z.string(), z.number().min(0).finite()),
     severityThresholds: z
       .object({
         warning: z.number().min(0).max(1),

@@ -28,7 +28,7 @@ const EventPipelineConfigSchema = z.object({
     enable_compression: z.boolean().default(true),
     compression_level: z.number().int().min(1).max(9).default(6),
     log_level: z.enum(["trace", "debug", "info", "warn", "error"]).default("info"),
-  }).default({}),
+  }).prefault({}),
   /** Pipeline-specific settings */
   pipeline: z.object({
     /** Enable automatic forwarding to blockchain bridge */
@@ -41,7 +41,7 @@ const EventPipelineConfigSchema = z.object({
     dedup_window_ms: z.number().int().min(1000).default(30000),
     /** Maximum pipeline queue depth before backpressure */
     max_pipeline_queue: z.number().int().min(100).default(10000),
-  }).default({}),
+  }).prefault({}),
 });
 
 export type EventPipelineConfig = z.infer<typeof EventPipelineConfigSchema>;

@@ -18,7 +18,7 @@ import {
   insertMaintenanceRecordSchema,
 } from '@shared/schema';
 import { z } from 'zod';
-import { fromZodError } from 'zod-validation-error/v3';
+import { fromZodError } from 'zod-validation-error/v4';
 
 // =============================================================================
 // SCHEMA VALIDATION FUZZ TESTS

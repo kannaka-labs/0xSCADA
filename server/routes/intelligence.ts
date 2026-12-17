@@ -60,7 +60,7 @@
 import { Router } from "express";
 import type { Request, RequestHandler, Response } from "express";
 import { z } from "zod";
-import { fromZodError } from "zod-validation-error/v3";
+import { fromZodError } from "zod-validation-error/v4";
 import { requireControlPlaneAccess } from "../middleware/control-plane-auth";
 import {
   exampleQueries,

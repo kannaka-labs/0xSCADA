@@ -17,7 +17,7 @@
 import { Router } from "express";
 import type { Request, Response } from "express";
 import { z } from "zod";
-import { fromZodError } from "zod-validation-error/v3";
+import { fromZodError } from "zod-validation-error/v4";
 import { requireControlPlaneAccess } from "../middleware/control-plane-auth";
 import {
   digitalTwinService,
@@ -75,7 +75,7 @@ function handleAsync(fn: (req: Request, res: Response) => Promise<void>) {
 // ── Schemas ────────────────────────────────────────────────────────────────
 
 const ParameterRecordSchema = z
-  .record(z.number().finite())
+  .record(z.string(), z.number().finite())
   .refine(
     (parameters) => Object.keys(parameters).every(
       (parameter) => parameter.length >= 1 && parameter.length <= 64
