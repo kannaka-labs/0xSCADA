@@ -37,6 +37,8 @@ export const datasetMemberSchema = z.object({
     "uint",
     "float",
     "bitstring",
+    "booleanarray",
+    "binarytime",
     "quality",
     "octetstring",
     "visiblestring",
@@ -308,6 +310,11 @@ function projectValue(
       return { value: data.value, quality };
     case "bitstring":
       return { value: bitsToString(data.value.bits), quality };
+    case "booleanarray":
+      return { value: bitsToString(data.value), quality };
+    case "binarytime":
+      return { value: data.value.format === "dated" ? data.value.isoTimestamp
+        : "time-of-day:" + data.value.timeOfDay, quality };
     case "octetstring":
       return { value: data.value.toString("hex"), quality };
     case "utctime":

@@ -1,6 +1,6 @@
 name: Sync from flaukowski fork
 
-# Bidirectional sync, parent side. Keeps NickFlach/0xSCADA level with
+# Bidirectional sync, parent side. Keeps kannaka-labs/0xSCADA level with
 # flaukowski/0xSCADA (where OpenClawCity agent contributions land). The
 # fork side is sync-from-parent.yml. Direct pushes to main are blocked by
 # repo rules, so this opens/refreshes a sync PR.
@@ -33,7 +33,7 @@ permissions:
 
 jobs:
   sync:
-    if: github.repository == 'NickFlach/0xSCADA'
+    if: github.repository == 'kannaka-labs/0xSCADA'
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ secrets.SYNC_PAT || github.token }}

@@ -4,12 +4,13 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { DEFAULT_NATS_URL, natsConnectOptions, redactNatsUrl } from "../services/nats/options";
+import { natsConnectOptions, redactNatsUrl } from "../services/nats/options";
 
 describe("natsConnectOptions", () => {
-  it("defaults to the swarm, anonymously", () => {
+  it("names no server by default, so the bus stays off (#738)", () => {
     const o = natsConnectOptions({});
-    expect(o.servers).toBe(DEFAULT_NATS_URL);
+    expect(o.servers).toBe("");
+    expect(natsConnectOptions({ NATS_URL: "   " }).servers).toBe("");
     expect(o.user).toBeUndefined();
     expect(o.pass).toBeUndefined();
     expect(o.name).toBe("0xscada");

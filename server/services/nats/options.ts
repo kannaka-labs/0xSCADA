@@ -6,11 +6,12 @@
  * dropped by the broker. NATS_USER / NATS_PASSWORD give the node its own
  * scoped swarm user.
  *
+ * The bus is opt-in (#738): there is no default server. With NATS_URL unset
+ * `servers` is empty and the publisher does not connect.
+ *
  * Credentials never go in the URL: nats.js does not read them from there,
  * and the URL is logged on connect and on failure.
  */
-
-export const DEFAULT_NATS_URL = "nats://swarm.ninja-portal.com:4222";
 
 export interface NatsConnectSettings {
   servers: string;
@@ -21,7 +22,7 @@ export interface NatsConnectSettings {
 
 export function natsConnectOptions(env: NodeJS.ProcessEnv = process.env): NatsConnectSettings {
   const opts: NatsConnectSettings = {
-    servers: (env.NATS_URL || "").trim() || DEFAULT_NATS_URL,
+    servers: (env.NATS_URL || "").trim(),
     name: (env.NATS_CLIENT_NAME || "").trim() || "0xscada",
   };
   const user = (env.NATS_USER || "").trim();

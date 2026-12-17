@@ -1,6 +1,6 @@
-name: Sync from NickFlach parent
+name: Sync from kannaka-labs parent
 
-# Bidirectional sync, fork side. Carries work merged on NickFlach/0xSCADA
+# Bidirectional sync, fork side. Carries work merged on kannaka-labs/0xSCADA
 # (e.g. core-team feature PRs) into flaukowski/0xSCADA so the two stay
 # level. The parent side is sync-from-fork.yml. Direct pushes to main are
 # blocked by repo rules, so this opens/refreshes a sync PR on the fork.
@@ -40,8 +40,8 @@ jobs:
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ secrets.SYNC_PAT || github.token }}
-      OTHER: https://github.com/NickFlach/0xSCADA.git
-      OTHER_NAME: NickFlach/0xSCADA
+      OTHER: https://github.com/kannaka-labs/0xSCADA.git
+      OTHER_NAME: kannaka-labs/0xSCADA
       SYNC_BRANCH: sync/from-parent
     steps:
       - uses: actions/checkout@v7

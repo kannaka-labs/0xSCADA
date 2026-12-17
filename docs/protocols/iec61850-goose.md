@@ -99,6 +99,18 @@ Each frame matched to a subscription (`gocbRef` + `appId`) is checked:
    (`reject` | `accept` | `accept-flagged`, default `accept-flagged`).
 6. **Dataset shape** — entry count and per-member types must match the config
    (Quality may decode as either `quality` or a generic `bitstring`).
+   A BOOLEAN_ARRAY member (tag `0x8e`) is declared as `booleanarray` and is
+   emitted as a `0`/`1` string. It is not interchangeable with `bitstring`.
+   A malformed one (no unused-bit count, or a count above 7) is a parse error
+   for the whole frame, also when nested in a structure.
+   A BINARY_TIME member (tag `0x8c`) is declared as `binarytime`. Four content
+   octets are a time of day with no date, emitted as
+   `time-of-day:HH:mm:ss.sss`; nothing fills in a day. Six octets add days
+   since 1984-01-01 and are emitted as a UTC ISO timestamp. A millisecond
+   field of 86,400,000 or more is not rolled into the next day: it is a parse
+   error for the whole frame, as is any other content length. The decoded
+   time is the sender's claim; it says nothing about the sender's clock.
+   BCD is not decoded yet (#41).
 7. **timeAllowedToLive (TTL)** — each accepted frame arms an expiry at
    `receiveTime + timeAllowedToLive`. `sweepStaleSubscriptions()` (driven by a
    watchdog interval while running, and callable directly) flags a stale/lost
@@ -439,6 +451,8 @@ EtherType test are never counted as received or rejected: they are not GOOSE.
 
 Run `npx vitest run server/protocols/iec61850-goose`.
 
+- `boolean-array.test.ts` — BOOLEAN_ARRAY (`0x8e`) decode: bit order, unused
+  bits, malformed content, nesting.
 - `frame-parser.test.ts` — BER/PDU decode of synthetic frames (boolean, int,
   uint, float, quality, visible-string members; VLAN-tagged frames; malformed
   inputs).

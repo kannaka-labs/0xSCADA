@@ -15,11 +15,17 @@ class NatsPublisher {
   private url: string;
 
   constructor() {
+    // Opt-in: without an explicit URL the shared bus must stay untouched
+    // (issue #738 - a local dev server used to publish to the public swarm).
     this.url = natsConnectOptions().servers;
   }
 
   async connect() {
     const opts = natsConnectOptions();
+    if (!opts.servers) {
+      log("NATS disabled: NATS_URL not set", "nats");
+      return;
+    }
     const where = `${redactNatsUrl(opts.servers)} as ${opts.user || "anonymous"}`;
     try {
       this.nc = await connect(opts);
