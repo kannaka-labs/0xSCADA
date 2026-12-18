@@ -45,7 +45,11 @@ export interface Region {
 
 // ─── Quality & Status Types ──────────────────────────────────────────────────
 
-export type Quality = 'good' | 'bad' | 'uncertain';
+// Single source of truth: the union is derived from this list and
+// isValidQuality validates against the same list, so they cannot diverge.
+// 'simulated' = fabricated/simulated read, never a real device value (#52).
+export const QUALITY_VALUES = ['good', 'bad', 'uncertain', 'simulated'] as const;
+export type Quality = (typeof QUALITY_VALUES)[number];
 export type ConnectionStatus = 'connected' | 'disconnected' | 'error' | 'connecting';
 export type ServiceStatus = 'healthy' | 'degraded' | 'failed' | 'initializing';
 export type OperationalState = 'normal' | 'alarm' | 'warning' | 'offline';
@@ -220,7 +224,7 @@ export const isPoint3D = (obj: unknown): obj is Point3D => {
 };
 
 export const isValidQuality = (value: string): value is Quality => {
-  return ['good', 'bad', 'uncertain'].includes(value);
+  return (QUALITY_VALUES as readonly string[]).includes(value);
 };
 
 export const isValidDataType = (value: string): value is DataType => {
