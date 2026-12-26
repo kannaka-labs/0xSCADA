@@ -51,7 +51,7 @@ export class AdapterRegistry {
     try {
       await adapter.destroy();
     } catch (error) {
-      logError(`Error destroying adapter ${adapterId}:`, error as any);
+      logError(error, `Error destroying adapter ${adapterId}:`);
     }
     
     this.adapters.delete(adapterId);
@@ -151,7 +151,7 @@ export class AdapterRegistry {
       try {
         await adapter.initialize(context);
       } catch (error) {
-        logError(`Failed to initialize adapter ${adapter.manifest.id}:`, error as any);
+        logError(error, `Failed to initialize adapter ${adapter.manifest.id}:`);
       }
     });
     
@@ -168,7 +168,7 @@ export class AdapterRegistry {
       try {
         await adapter.connect();
       } catch (error) {
-        logError(`Failed to connect adapter ${adapter.manifest.id}:`, error as any);
+        logError(error, `Failed to connect adapter ${adapter.manifest.id}:`);
       }
     });
     
@@ -185,7 +185,7 @@ export class AdapterRegistry {
       try {
         await adapter.disconnect();
       } catch (error) {
-        logError(`Failed to disconnect adapter ${adapter.manifest.id}:`, error as any);
+        logError(error, `Failed to disconnect adapter ${adapter.manifest.id}:`);
       }
     });
     

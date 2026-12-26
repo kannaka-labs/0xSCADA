@@ -5,6 +5,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { FluxCommander } from "../flux-commander";
+import logger from "../../../logger";
 import type { FluxConfig, FluxCommand, FluxCommandAck } from "../types";
 
 const mockFetch = vi.fn();
@@ -33,6 +34,7 @@ describe("FluxCommander", () => {
   afterEach(() => {
     commander?.stop();
     vi.useRealTimers();
+    vi.restoreAllMocks();
   });
 
   it("should register command handlers", () => {
@@ -168,5 +170,27 @@ describe("FluxCommander", () => {
     const body = JSON.parse(ackCall![1].body);
     expect(body.payload.properties.cmd_status).toBe("failed");
     expect(body.payload.properties.error).toContain("Motor fault");
+  });
+
+  it("logs a poll failure Error-first with the escaped context second", async () => {
+    // Regression pin for the swapped-argument bug (#51): an Error in the
+    // message slot made escapeLogMessage throw inside the catch block and took
+    // the whole poll loop (and its ack POST) down with it.
+    commander = new FluxCommander(makeConfig());
+    const entitySuffix = "pump-01\nFORGED";
+    commander.watchEntity(entitySuffix);
+    const errorSpy = vi.spyOn(logger, "error").mockImplementation(() => {});
+    const failure = new Error("flux unreachable");
+    mockFetch.mockRejectedValueOnce(failure);
+
+    commander.start();
+    await vi.advanceTimersByTimeAsync(5000);
+
+    expect(errorSpy).toHaveBeenCalledTimes(1);
+    const [first, second] = errorSpy.mock.calls[0];
+    // The Error keeps the error slot so pino serialises it with its stack...
+    expect(first).toBe(failure);
+    // ...and the free-text context stays a string, escaped before pino sees it.
+    expect(second).toBe("⚡ Flux command poll failed: pump-01\\nFORGED");
   });
 });
