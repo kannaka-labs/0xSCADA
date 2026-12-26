@@ -334,7 +334,7 @@ export class FieldSimulator {
         }
       } catch { /* anchor pipeline not started — that's fine */ }
     } catch (error) {
-      logError("❌ Failed to generate event", error as any);
+      logError(error, "❌ Failed to generate event");
     }
   }
 

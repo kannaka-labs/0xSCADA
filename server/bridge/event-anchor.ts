@@ -80,7 +80,7 @@ export class EventAnchorBridge extends EventEmitter {
       this.config.contractAddress = process.env.EVENT_ANCHOR_CONTRACT || 
                                    await this.getDeployedContractAddress();
     } catch (error) {
-      logError('Failed to get EventAnchor contract address', error as any);
+      logError(error, 'Failed to get EventAnchor contract address');
       this.config.enabled = false;
       return;
     }
@@ -205,7 +205,7 @@ export class EventAnchorBridge extends EventEmitter {
       
     } catch (error) {
       batch.status = 'failed';
-      logError(`Failed to anchor event batch ${batch.id}`, error as any);
+      logError(error, `Failed to anchor event batch ${batch.id}`);
       this.emit('batch-failed', batch, error);
     }
 
