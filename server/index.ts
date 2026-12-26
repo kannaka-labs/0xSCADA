@@ -289,7 +289,7 @@ if (!plantProfile) {
       : err.message || "Internal Server Error";
 
     res.status(status).json({ message });
-    logError("Unhandled error", err);
+    logError(err, "Unhandled error");
   });
 
   // importantly only setup vite in development and after

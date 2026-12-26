@@ -70,6 +70,16 @@ describe('escapeLogMessage', () => {
   it('is a no-op on an empty message', () => {
     expect(escapeLogMessage('')).toBe('');
   });
+
+  it('tolerates a non-string message and returns it untouched', () => {
+    // `logError(error: unknown, message?)` can hand an Error to the message
+    // slot. The tolerance is deliberate: pino formats non-strings itself, and
+    // String(err) would flatten the Error and lose the stack. Pinned so a
+    // future "cleanup" does not reintroduce the throw that killed
+    // FluxCommander.pollAll.
+    const error = new Error('boom');
+    expect(escapeLogMessage(error as unknown as string)).toBe(error);
+  });
 });
 
 describe('every exported helper escapes before pino sees the message', () => {
