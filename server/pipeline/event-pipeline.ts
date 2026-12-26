@@ -508,14 +508,35 @@ export function createEventPipeline(
 
 let defaultPipeline: EventPipeline | null = null;
 
+/**
+ * Get (or lazily create) the shared default event pipeline.
+ *
+ * The first call constructs the singleton with the given `config` and
+ * `bridge`; default sources (system + simulator) are registered in the
+ * constructor. Later calls return that same instance and must be made
+ * without arguments: passing a `config` or a `bridge` once the singleton
+ * exists throws, because the constructor bakes both in and silently
+ * discarding them would leave "no bridge was given" indistinguishable from
+ * "a bridge was given and dropped".
+ *
+ * This check is deliberately blunt: `{}` counts as a provided config and is
+ * rejected too. Callers that need a differently configured pipeline should
+ * use `createEventPipeline` instead of the singleton.
+ */
 export function getDefaultEventPipeline(
   config?: Partial<EventPipelineConfig>,
   bridge?: BatchBridge,
 ): EventPipeline {
-  if (!defaultPipeline) {
-    // Default sources (system + simulator) are registered in the constructor.
-    defaultPipeline = createEventPipeline(config, bridge);
+  if (defaultPipeline) {
+    if (config !== undefined || bridge !== undefined) {
+      throw new Error(
+        "getDefaultEventPipeline: default pipeline already initialized; " +
+          "config and bridge can only be provided when it is first created",
+      );
+    }
+    return defaultPipeline;
   }
 
+  defaultPipeline = createEventPipeline(config, bridge);
   return defaultPipeline;
 }
