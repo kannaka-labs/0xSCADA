@@ -37,14 +37,16 @@ const logger = pino({
  */
 export function escapeLogMessage(message: string): string {
   // Total by construction. The declared type says `string`, but `logError` is
-  // `(error: unknown, message?: string)` and six call sites pass it
-  // message-first with an `as any` on the second argument — so an Error object
-  // arrives here, `for…of` throws "message is not iterable", and the throw
-  // escapes the CATCH BLOCK that was trying to report the original failure.
+  // `(error: unknown, message?: string)` and a caller can still pass it
+  // message-first with the Error on the second argument: the sweep for #51
+  // found 16 such sites (13 with an `as any`), all fixed now, but nothing in
+  // the signature prevents new ones. When one appears, an Error object arrives
+  // here, `for…of` throws "message is not iterable", and the throw escapes the
+  // CATCH BLOCK that was trying to report the original failure.
   // `FluxCommander.pollAll` died that way and took its ack POST with it.
   //
   // pino tolerated the swapped arguments before this escaping existed, which is
-  // why the argument-order bug survived unnoticed. Restoring that tolerance is
+  // why the argument-order bug survived unnoticed. Keeping that tolerance is
   // the right call regardless of the call sites: on a control-plane surface a
   // logging helper must never be able to kill a polling loop, and it has no
   // business being the thing that decides a caller's fate.
