@@ -11,7 +11,7 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { EventPipeline, type EventSource } from "../pipeline/event-pipeline";
+import { EventPipeline, type BatchBridge, type EventSource } from "../pipeline/event-pipeline";
 import type { Event, EventBatch } from "../kernel/event-batcher";
 import crypto from "crypto";
 
@@ -493,6 +493,157 @@ describe("EventPipeline", () => {
       expect(asyncPipeline.getMetrics().batches_forwarded).toBe(1);
 
       await asyncPipeline.shutdown();
+    });
+
+    describe("throwing bridge listeners (#69)", () => {
+      interface CrashHarness {
+        pipeline: EventPipeline;
+        warn: ReturnType<typeof vi.spyOn>;
+        unhandledReasons: unknown[];
+        batchId: () => string | undefined;
+        cleanup: () => Promise<void>;
+      }
+
+      /**
+       * Drive one batch through the bridge with a subscriber on the resulting
+       * lifecycle event that throws. Records unhandled rejections and warns.
+       */
+      async function runListenerCrash(options: {
+        bridgeMode: "sync" | "async";
+        event: "batch:forwarded" | "batch:forward_failed";
+      }): Promise<CrashHarness> {
+        const unhandledReasons: unknown[] = [];
+        const onUnhandled = (reason: unknown): void => {
+          unhandledReasons.push(reason);
+        };
+        process.on("unhandledRejection", onUnhandled);
+
+        const forwardBatch: BatchBridge["forwardBatch"] =
+          options.event === "batch:forwarded"
+            ? options.bridgeMode === "async"
+              ? async () => {}
+              : () => {}
+            : options.bridgeMode === "async"
+              ? async () => {
+                  throw new Error("bridge down");
+                }
+              : () => {
+                  throw new Error("bridge down");
+                };
+
+        const crashPipeline = new EventPipeline(
+          {
+            batcher: { max_events_per_batch: 3, log_level: "error" },
+            pipeline: { enable_bridge_forwarding: true, min_bridge_batch_size: 2 },
+          },
+          { forwardBatch },
+        );
+        crashPipeline.registerSource(mockSource);
+
+        const logger = (
+          crashPipeline as unknown as { logger: { warn: (...args: unknown[]) => void } }
+        ).logger;
+        const warn = vi.spyOn(logger, "warn");
+
+        let batchId: string | undefined;
+        crashPipeline.on(options.event, (payload: EventBatch | { batch: EventBatch }) => {
+          batchId = "batch" in payload ? payload.batch.id : payload.id;
+          throw new Error("subscriber exploded");
+        });
+
+        for (let i = 0; i < 3; i++) {
+          await crashPipeline.processEvent({ ...mockEvent, sequence_number: i, payload_hash: `hash_${i}` });
+        }
+
+        return {
+          pipeline: crashPipeline,
+          warn,
+          unhandledReasons,
+          batchId: () => batchId,
+          cleanup: async () => {
+            await crashPipeline.shutdown();
+            warn.mockRestore();
+            process.off("unhandledRejection", onUnhandled);
+          },
+        };
+      }
+
+      it("keeps the process alive when a batch:forwarded listener throws on the async bridge", async () => {
+        const harness = await runListenerCrash({ bridgeMode: "async", event: "batch:forwarded" });
+        try {
+          await vi.waitFor(() => {
+            expect(harness.pipeline.getMetrics().batches_forwarded).toBe(1);
+          });
+          await new Promise((resolve) => setImmediate(resolve));
+
+          expect(harness.unhandledReasons).toHaveLength(0);
+          expect(harness.warn).toHaveBeenCalledWith(
+            "Batch listener threw",
+            expect.objectContaining({ batch_id: harness.batchId(), event: "batch:forwarded" }),
+          );
+
+          const next = await harness.pipeline.processEvent({
+            ...mockEvent,
+            sequence_number: 99,
+            payload_hash: "hash_after_forwarded_listener",
+          });
+          expect(next).toBe(true);
+        } finally {
+          await harness.cleanup();
+        }
+      });
+
+      it("keeps the process alive when a batch:forward_failed listener throws on the async bridge", async () => {
+        const harness = await runListenerCrash({ bridgeMode: "async", event: "batch:forward_failed" });
+        try {
+          await vi.waitFor(() => {
+            expect(harness.pipeline.getMetrics().batches_forward_failed).toBe(1);
+          });
+          await new Promise((resolve) => setImmediate(resolve));
+
+          expect(harness.unhandledReasons).toHaveLength(0);
+          expect(harness.warn).toHaveBeenCalledWith(
+            "Batch listener threw",
+            expect.objectContaining({ batch_id: harness.batchId(), event: "batch:forward_failed" }),
+          );
+          expect(harness.pipeline.getMetrics().batches_forwarded).toBe(0);
+        } finally {
+          await harness.cleanup();
+        }
+      });
+
+      it("keeps the loop intact when a batch:forwarded listener throws on the sync bridge", async () => {
+        const harness = await runListenerCrash({ bridgeMode: "sync", event: "batch:forwarded" });
+        try {
+          expect(harness.pipeline.getMetrics().batches_forwarded).toBe(1);
+          expect(harness.warn).toHaveBeenCalledWith(
+            "Batch listener threw",
+            expect.objectContaining({ batch_id: harness.batchId(), event: "batch:forwarded" }),
+          );
+
+          const next = await harness.pipeline.processEvent({
+            ...mockEvent,
+            sequence_number: 99,
+            payload_hash: "hash_after_sync_forwarded_listener",
+          });
+          expect(next).toBe(true);
+        } finally {
+          await harness.cleanup();
+        }
+      });
+
+      it("keeps the loop intact when a batch:forward_failed listener throws on the sync bridge", async () => {
+        const harness = await runListenerCrash({ bridgeMode: "sync", event: "batch:forward_failed" });
+        try {
+          expect(harness.pipeline.getMetrics().batches_forward_failed).toBe(1);
+          expect(harness.warn).toHaveBeenCalledWith(
+            "Batch listener threw",
+            expect.objectContaining({ batch_id: harness.batchId(), event: "batch:forward_failed" }),
+          );
+        } finally {
+          await harness.cleanup();
+        }
+      });
     });
 
     it("should not forward small batches to bridge", async () => {

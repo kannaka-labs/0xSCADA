@@ -421,7 +421,7 @@ export class EventPipeline extends EventEmitter {
 
   private recordForwardSuccess(batch: EventBatch): void {
     this.metrics.batches_forwarded++;
-    this.emit("batch:forwarded", batch);
+    this.emitBatchEventSafely("batch:forwarded", batch, batch);
   }
 
   private recordForwardFailure(batch: EventBatch, error: unknown): void {
@@ -432,7 +432,28 @@ export class EventPipeline extends EventEmitter {
       event_count: batch.events.length,
       error: message,
     });
-    this.emit("batch:forward_failed", { batch, error: message });
+    this.emitBatchEventSafely("batch:forward_failed", batch, { batch, error: message });
+  }
+
+  /**
+   * Emit a batch lifecycle event without letting a throwing subscriber escape.
+   *
+   * EventEmitter rethrows listener errors to the caller. On the async bridge
+   * path that caller is a promise handler, so an unguarded throw becomes an
+   * unhandled rejection and kills the process (Node 15+). Metrics are
+   * incremented before emitting, so a bad listener never skews them.
+   */
+  private emitBatchEventSafely(event: string, batch: EventBatch, ...args: unknown[]): void {
+    try {
+      this.emit(event, ...args);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.logger.warn("Batch listener threw", {
+        batch_id: batch.id,
+        event,
+        error: message,
+      });
+    }
   }
 
   private cleanupDeduplication(): void {

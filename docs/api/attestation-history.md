@@ -23,7 +23,7 @@ is none, and nothing below changes that:
 | Candidate | Why it is not an attestation feed |
 |---|---|
 | `server/blockchain/validator-health.ts` | Real and tested, but polls the oxscada node `GET /status`, whose schema is `height` / `peers` / `mempool` / Kuramoto phase / `uptime_ticks`. No per-slot duty outcome. Keeps only the latest sample — no history. |
-| `server/blockchain.ts` | A declared stub: `isConnected()` returns `false`, `getBlockchainHealth()` reports `"Not implemented"`. Chain integration is opt-in via `ENABLE_BLOCKCHAIN` and exposes no attestation RPC. |
+| `server/blockchain.ts` | A liveness probe: `getBlockchainHealth()` reports the block number and network id from the configured RPC endpoint (2s timeout, 5s cache), and `isConnected()` mirrors the last probe result (false until one succeeds). Chain integration is opt-in via `ENABLE_BLOCKCHAIN` (also `BLOCKCHAIN_ENABLED`) and exposes no attestation RPC. |
 | Cross-node state proxy (#454) | A point-in-time signed read of one state key. Not a per-slot duty log. |
 | `server/batch-anchoring.ts` | Anchors Merkle roots of **industrial events**, not validator duties. |
 
