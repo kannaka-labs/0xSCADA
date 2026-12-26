@@ -2,11 +2,11 @@
 
 ## Summary
 
-ADR-0013 [13.5] was implemented upstream as
-[NickFlach/0xSCADA#501](https://github.com/NickFlach/0xSCADA/pull/501) but not
-ported here — `POST /api/intelligence/nlquery` is still the placeholder that
-echoes the query back. Port the real engine following the rebase-and-harden
-pattern of #547/#576/#551.
+ADR-0013 [13.5] was implemented upstream as #501 and is now ported here:
+`POST /api/intelligence/nlquery` is implemented (`server/services/nlquery`,
+route guarded by `requireControlPlaneAccess({ scopes: ["nlquery.read"] })`);
+this issue is done - see `server/routes/intelligence.ts` and
+`docs/adr/ADR-0027-nl-query-read-scope-and-bounds.md`.
 
 ## Context
 
