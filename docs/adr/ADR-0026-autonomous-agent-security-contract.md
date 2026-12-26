@@ -88,7 +88,7 @@ interpreted as evidence that these gaps are closed.
 
 | Contract area | Current gap | Acceptance evidence required |
 | --- | --- | --- |
-| Authentication | Global API-key authentication is not enabled on current `main`; several route-local `requireAuth` functions are no-op placeholders, including `server/routes/alarms.ts` and `server/routes/geometry.ts`. | Authentication fails closed in production and protected-route tests prove unauthenticated requests are rejected. |
+| Authentication | Global API-key authentication is controlled by `ENABLE_API_KEYS` (opt-in outside production; fail-closed in production by default); route-level guards are real `requireControlPlaneAccess` checks, not no-op placeholders (e.g. `server/routes/alarms.ts`, `server/routes/geometry.ts`). | Authentication fails closed in production and protected-route tests prove unauthenticated requests are rejected. |
 | Authorization | Mutating control routes do not consistently enforce separate read, recommend, approve, and actuate scopes. | A route inventory maps every control mutation to a least-privilege scope and tests both allowed and denied principals. |
 | Authenticated identity | There is no repository-wide guarantee that operator and approver identities come only from the authenticated principal. | Request schemas reject caller-supplied actor identities and audit tests verify principal-derived attribution. |
 | WebSocket access | `server/websocket/types.ts` currently defaults `requireAuth` to `false`, outside Express middleware coverage. | HTTP upgrade authentication and authorization are enabled and tested for `/ws` and `/ws/tags`. |

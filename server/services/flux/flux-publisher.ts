@@ -175,7 +175,7 @@ export class FluxPublisher {
       const data = await res.json();
       return (Array.isArray(data) ? data : data.entities || []) as FluxEntity[];
     } catch (error) {
-      logError("⚡ Flux entity list failed", error as any);
+      logError(error, "⚡ Flux entity list failed");
       return [];
     }
   }

@@ -10,7 +10,6 @@
 
 import { HealthManager, createDatabaseCheck, createBlockchainCheck, createGatewayCheck } from './health-manager';
 import { storage } from '../storage';
-import { blockchainService } from '../blockchain';
 import { registry, collectProcessMetrics } from '../metrics';
 import { fieldSimulator } from '../simulator';
 import { storeAndForwardService } from '../gateway/store-and-forward';
@@ -88,11 +87,30 @@ healthManager.register(
 const rpcUrl = process.env.BLOCKCHAIN_RPC_URL || 'http://127.0.0.1:8545';
 healthManager.register(createBlockchainCheck(rpcUrl));
 
-// 3. OPC-UA / Field gateway (optional)
+// 3. OPC-UA / Field gateway (optional).
+// Reports the real OPC-UA server state, never whether on-chain anchoring is
+// configured: anchoring is the `blockchain` check's subject. A disabled server
+// is not a fault; an enabled server that is not running is. The enabled flag is
+// read first so the default (disabled) deployment does not even load the OPC-UA
+// module graph.
 healthManager.register(
-  createGatewayCheck(() => {
-    // Gateway is healthy if the blockchain service bootstrapped (lightweight proxy)
-    return (blockchainService as any).isEnabled();
+  createGatewayCheck(async () => {
+    const { parseEnvBoolean } = await import('../protocols/opcua-server/config');
+    const enabled = parseEnvBoolean(
+      'OPCUA_SERVER_ENABLED',
+      process.env.OPCUA_SERVER_ENABLED,
+      false,
+    );
+    if (!enabled) return { enabled: false, running: false };
+    const { getOpcuaServer } = await import('../protocols/opcua-server/runtime');
+    const running = getOpcuaServer() !== null;
+    return {
+      enabled: true,
+      running,
+      message: running
+        ? 'OPC-UA server running'
+        : 'OPC-UA Server Mode enabled but the server is not running',
+    };
   })
 );
 
