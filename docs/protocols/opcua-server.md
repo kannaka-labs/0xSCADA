@@ -157,11 +157,16 @@ Objects/                       (UA NS0, i=85)
   namespace — node-opcua's own server namespace already occupies index 1, so
   this is normally 2. Read it from `server.addressSpacePlan.namespaceIndex`.
 - Data-type mapping: `boolean → Boolean`, `number → Double`, `string → String`,
-  `object`/`array` → JSON-encoded String (`TODO(#461)`: synthesise proper UA
-  structured/array types).
-- Variables are exposed **read-only**. 0xSCADA has no audited UA write path yet,
-  so the server must not advertise one; `accessLevel`/`userAccessLevel` are set
-  explicitly rather than inherited from node-opcua's defaults.
+  `object` → `BaseDataType` (wire representation is JSON text);
+  `array` → the declared element type with `valueRank: 1` (a real UA array;
+  `toVariant` builds a typed UA array). Proper UA structured types for `object`
+  remain a known gap.
+- Variables are **read-only by default**. An audited UA write path exists for tags
+  on the writable-input allowlist (`writesEnabled` + `writableTags`): the write is
+  authorised via the `opcua:write` permission, persisted to `historian_data`, and
+  recorded in `auditLogs` in one transaction (`runtime.ts` `writeTagToStorage`).
+  `accessLevel`/`userAccessLevel` are set explicitly rather than inherited from
+  node-opcua defaults.
 
 ### Where the data comes from
 
@@ -262,10 +267,12 @@ the default), point the client at the generated server certificate under
 
 ## Known gaps
 
-- **No UA writes.** All variables are read-only. Wiring writes means routing
-  them through the same authorisation the other actuating routes use
-  (`requireControlPlaneAccess`) plus an audit trail — `TODO(#461)`.
-- **Structured types.** `object` / `array` tags are exposed as JSON strings
-  rather than UA ExtensionObjects / arrays.
+- **UA writes (allowlisted).** Writable input tags (config `writesEnabled` +
+  `writableTags`) accept UA writes; each write is authorised (`opcua:write`),
+  persisted to `historian_data`, and audited (`auditLogs`) in one transaction.
+  Other tags stay read-only.
+- **Structured types.** `object` tags are exposed as JSON strings
+  rather than UA ExtensionObjects; `array` tags are exposed as typed UA arrays
+  (`valueRank: 1`, element type from `elementDataType`).
 - **Self-signed certificates.** Fine for a loopback bind; production deployments
   should install CA-issued material and manage the trust list.
