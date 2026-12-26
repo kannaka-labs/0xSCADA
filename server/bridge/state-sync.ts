@@ -308,7 +308,7 @@ export class StateSyncBridge extends EventEmitter {
     } catch (error) {
       // Re-queue failed changes
       this.pendingChanges.unshift(...changesToSync);
-      logError('State sync batch failed', error as any);
+      logError(error, 'State sync batch failed');
       this.emit('sync-failed', error);
     } finally {
       this.syncInProgress = false;
@@ -340,7 +340,7 @@ export class StateSyncBridge extends EventEmitter {
       
     } catch (error) {
       target.healthStatus = 'failed';
-      logError(`Sync to target ${target.name} failed`, error as any);
+      logError(error, `Sync to target ${target.name} failed`);
       throw error;
     }
   }

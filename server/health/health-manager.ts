@@ -104,15 +104,42 @@ export function createBlockchainCheck(rpcUrl: string): HealthCheck {
   };
 }
 
-export function createGatewayCheck(isEnabledFn: () => boolean): HealthCheck {
+/**
+ * What the gateway check reports: whether the subsystem is configured to run,
+ * and whether it is actually running. A disabled subsystem is deliberately not
+ * a fault; an enabled-but-stopped one is.
+ */
+export interface GatewayHealthStatus {
+  /** Whether the gateway subsystem is configured to start. */
+  enabled: boolean;
+  /** Whether the gateway is actually running. Only meaningful when enabled. */
+  running: boolean;
+  /** Optional operator-facing detail (which server, why it stopped). */
+  message?: string;
+}
+
+export function createGatewayCheck(
+  getStatus: () => GatewayHealthStatus | Promise<GatewayHealthStatus>,
+): HealthCheck {
   return {
     name: 'gateway',
     required: false,
-    check: async () => ({
-      name: 'gateway',
-      status: isEnabledFn() ? 'healthy' : 'unhealthy',
-      lastCheck: new Date(),
-    }),
+    check: async () => {
+      const status = await getStatus();
+      return {
+        name: 'gateway',
+        // A disabled optional subsystem is healthy-by-intent, not a failure.
+        status: !status.enabled || status.running ? 'healthy' : 'unhealthy',
+        lastCheck: new Date(),
+        message:
+          status.message ??
+          (!status.enabled
+            ? 'Gateway disabled (not a fault)'
+            : status.running
+              ? 'Gateway running'
+              : 'Gateway enabled but not running'),
+      };
+    },
   };
 }
 

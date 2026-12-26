@@ -128,9 +128,14 @@ describe('PIDController closed loop on a first-order plant', () => {
     const m = c.getMetrics();
     expect(m.settlingTime).not.toBeNull();
     expect(m.sampleCount).toBe(400);
-    expect(m.ise).toBeGreaterThan(0);
-    expect(m.iae).toBeGreaterThan(0);
-    expect(m.itae).toBeGreaterThan(0);
+    // The metrics must be distinguishable, not merely positive. Early errors
+    // are large (|e| > 1) so ISE outweighs IAE; the time weight makes ITAE
+    // strictly exceed IAE (same errors, weighted by elapsed time), while ISE
+    // still dominates ITAE on this response. A metric missing its defining
+    // factor (e.g. ITAE without the elapsed-time weight) collapses these.
+    expect(m.ise).toBeGreaterThan(m.iae);
+    expect(m.itae).toBeGreaterThan(m.iae);
+    expect(m.itae).toBeLessThan(m.ise);
   });
 
   it('overshoot metric reports peak PV above setpoint as a fraction', () => {
@@ -149,6 +154,36 @@ describe('PIDController closed loop on a first-order plant', () => {
     const m = c.getMetrics();
     expect(m.zeroCrossings).toBeGreaterThan(6);
     expect(m.oscillating).toBe(true);
+  });
+});
+
+describe('PIDController performance metrics', () => {
+  it('integrates ISE, IAE and ITAE with their exact definitions', () => {
+    const c = makeController({ gains: { kp: 1, ki: 0, kd: 0 }, setpoint: 10 });
+    // Constant error 10 at t = 0, 0.5, 1, 1.5 s (dt = 0.5, hand-computable):
+    // ISE = Σ e²·dt = 100·0.5·4, IAE = Σ |e|·dt = 10·0.5·4,
+    // ITAE = Σ t·|e|·dt = 10·0.5·(0 + 0.5 + 1 + 1.5).
+    for (let i = 0; i < 4; i++) {
+      c.update(0, 0.5);
+      vi.advanceTimersByTime(500);
+    }
+    const m = c.getMetrics();
+    expect(m.ise).toBeCloseTo(200, 10);
+    expect(m.iae).toBeCloseTo(20, 10);
+    expect(m.itae).toBeCloseTo(15, 10);
+  });
+
+  it('keeps ISE, IAE and ITAE independent of the error sign', () => {
+    const c = makeController({ gains: { kp: 1, ki: 0, kd: 0 }, setpoint: 10 });
+    // Same magnitudes as above but error = -10: all three metrics are even.
+    for (let i = 0; i < 4; i++) {
+      c.update(20, 0.5);
+      vi.advanceTimersByTime(500);
+    }
+    const m = c.getMetrics();
+    expect(m.ise).toBeCloseTo(200, 10);
+    expect(m.iae).toBeCloseTo(20, 10);
+    expect(m.itae).toBeCloseTo(15, 10);
   });
 });
 

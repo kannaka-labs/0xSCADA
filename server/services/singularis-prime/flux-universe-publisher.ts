@@ -232,7 +232,7 @@ export class FluxUniversePublisher {
         payload: { entity_id: entityId, properties },
       });
     } catch (error) {
-      logError(`🌌 Entity upsert failed: ${entityId}: ${error}`, "singularis");
+      logError(error, `🌌 Entity upsert failed: ${entityId} (singularis)`);
     }
   }
 
@@ -248,7 +248,7 @@ export class FluxUniversePublisher {
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       return (await res.json()) as Record<string, unknown>;
     } catch (error) {
-      logError(`🌌 Entity read failed: ${entityId}: ${error}`, "singularis");
+      logError(error, `🌌 Entity read failed: ${entityId} (singularis)`);
       return null;
     }
   }

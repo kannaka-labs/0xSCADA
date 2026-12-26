@@ -421,7 +421,7 @@ export class EventPipeline extends EventEmitter {
 
   private recordForwardSuccess(batch: EventBatch): void {
     this.metrics.batches_forwarded++;
-    this.emit("batch:forwarded", batch);
+    this.emitBatchEventSafely("batch:forwarded", batch, batch);
   }
 
   private recordForwardFailure(batch: EventBatch, error: unknown): void {
@@ -432,7 +432,28 @@ export class EventPipeline extends EventEmitter {
       event_count: batch.events.length,
       error: message,
     });
-    this.emit("batch:forward_failed", { batch, error: message });
+    this.emitBatchEventSafely("batch:forward_failed", batch, { batch, error: message });
+  }
+
+  /**
+   * Emit a batch lifecycle event without letting a throwing subscriber escape.
+   *
+   * EventEmitter rethrows listener errors to the caller. On the async bridge
+   * path that caller is a promise handler, so an unguarded throw becomes an
+   * unhandled rejection and kills the process (Node 15+). Metrics are
+   * incremented before emitting, so a bad listener never skews them.
+   */
+  private emitBatchEventSafely(event: string, batch: EventBatch, ...args: unknown[]): void {
+    try {
+      this.emit(event, ...args);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.logger.warn("Batch listener threw", {
+        batch_id: batch.id,
+        event,
+        error: message,
+      });
+    }
   }
 
   private cleanupDeduplication(): void {
@@ -487,14 +508,35 @@ export function createEventPipeline(
 
 let defaultPipeline: EventPipeline | null = null;
 
+/**
+ * Get (or lazily create) the shared default event pipeline.
+ *
+ * The first call constructs the singleton with the given `config` and
+ * `bridge`; default sources (system + simulator) are registered in the
+ * constructor. Later calls return that same instance and must be made
+ * without arguments: passing a `config` or a `bridge` once the singleton
+ * exists throws, because the constructor bakes both in and silently
+ * discarding them would leave "no bridge was given" indistinguishable from
+ * "a bridge was given and dropped".
+ *
+ * This check is deliberately blunt: `{}` counts as a provided config and is
+ * rejected too. Callers that need a differently configured pipeline should
+ * use `createEventPipeline` instead of the singleton.
+ */
 export function getDefaultEventPipeline(
   config?: Partial<EventPipelineConfig>,
   bridge?: BatchBridge,
 ): EventPipeline {
-  if (!defaultPipeline) {
-    // Default sources (system + simulator) are registered in the constructor.
-    defaultPipeline = createEventPipeline(config, bridge);
+  if (defaultPipeline) {
+    if (config !== undefined || bridge !== undefined) {
+      throw new Error(
+        "getDefaultEventPipeline: default pipeline already initialized; " +
+          "config and bridge can only be provided when it is first created",
+      );
+    }
+    return defaultPipeline;
   }
 
+  defaultPipeline = createEventPipeline(config, bridge);
   return defaultPipeline;
 }

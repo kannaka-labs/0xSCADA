@@ -44,27 +44,42 @@ async function readImportGraph(relativePath: string): Promise<ImportGraph> {
   return { staticImports, dynamicImports };
 }
 
+/**
+ * Modules `server/index.ts` may `import()`: each entry says why a lazy import
+ * cannot fork process-wide startup state. Every other module the file imports
+ * (statically or dynamically) is guarded and must stay in the static graph.
+ *
+ * Guarded is the default on purpose: a new stateful singleton is protected
+ * without anyone remembering to add it to a list, and the only way out is an
+ * exemption here, with a reason, in data (#80).
+ */
+const LAZY_IMPORT_EXEMPTIONS: Record<string, string> = {
+  express: "HTTP framework; no startup singleton is shared through index.ts",
+  http: "Node builtin; createServer is a factory",
+  "./config/deployment": "deployment config readers; pure environment reads",
+  "./middleware/security": "createSecurityHeaders() factory; no exported singleton",
+  "./middleware/base-path": "createBasePathListener() factory; no exported singleton",
+  "./middleware/request-logging": "requestLoggingMiddleware() factory; no exported singleton",
+  "./openapi": "registerSwaggerRoutes(app, config) registration helper",
+  "./static": "serveStatic(app, options) registration helper",
+  "./vite": "dev-only lazy Vite middleware; imported once in the dev branch",
+  "./protocols/sparkplug-b": "lazy adapter; imported once at startup, no static consumer",
+  "./protocols/iec61850-goose": "lazy adapter; imported once at startup, no static consumer",
+  "./protocols/opcua-server/runtime": "lazy adapter; imported once at startup, no static consumer",
+  "./protocols/modbus-server": "lazy adapter; imported once at startup, no static consumer",
+  "./protocols/dnp3-outstation": "lazy adapter; imported once at startup, no static consumer",
+};
+
+const guardedImports = (graph: ImportGraph): string[] =>
+  [...new Set([...graph.staticImports, ...graph.dynamicImports])].filter(
+    (specifier) => !(specifier in LAZY_IMPORT_EXEMPTIONS),
+  );
+
 describe("startup singleton module identity", () => {
+  // Hand-maintained lists kept for these files (#80 only reconciles
+  // server/index.ts). Presence is not asserted: an import removed honestly
+  // must not fail the suite; a dynamic import of a listed module still must.
   test.each([
-    {
-      file: "server/index.ts",
-      modules: [
-        "./simulator",
-        // "./agents" was dropped from this list when #37 removed the empty
-        // default-agent boot stubs: the module is no longer a startup
-        // dependency of index.ts at all (not deleted to go green).
-        "./gateway/store-and-forward",
-        "./gateway/store-and-forward-runtime",
-        "./bridge",
-        "./scaling/federation-runtime",
-        "./gateway",
-        "./services/flux",
-        "./services/nats",
-        "./scaling/upgrade-runtime",
-        "./bridge/anchor-backend",
-        "./scaling/horizontal-runtime",
-      ],
-    },
     {
       file: "server/health/index.ts",
       modules: [
@@ -81,7 +96,7 @@ describe("startup singleton module identity", () => {
       file: "server/gateway/index.ts",
       modules: ["./store-and-forward"],
     },
-  ])("$file keeps stateful startup modules in the static graph", async ({
+  ])("$file never imports a stateful startup module dynamically", async ({
     file,
     modules,
   }) => {
@@ -93,6 +108,33 @@ describe("startup singleton module identity", () => {
     expect(
       graph.dynamicImports.filter((specifier) => modules.includes(specifier)),
     ).toEqual([]);
-    expect(graph.staticImports).toEqual(expect.arrayContaining(modules));
+  });
+
+  describe("server/index.ts", () => {
+    test("no guarded startup module is imported dynamically", async () => {
+      const graph = await readImportGraph("server/index.ts");
+      expect(
+        graph.dynamicImports.filter((specifier) =>
+          guardedImports(graph).includes(specifier),
+        ),
+      ).toEqual([]);
+    });
+
+    test("at least 11 startup modules stay guarded (floor)", async () => {
+      // The pre-#80 hand list held 11 modules. Pin a floor so a broken scan or
+      // a mass exemption cannot make the guard vacuous.
+      const graph = await readImportGraph("server/index.ts");
+      const guardedStatic = graph.staticImports.filter(
+        (specifier) => !(specifier in LAZY_IMPORT_EXEMPTIONS),
+      );
+      expect(guardedStatic.length).toBeGreaterThanOrEqual(11);
+    });
+
+    test("every exemption carries a reason", () => {
+      const unexplained = Object.entries(LAZY_IMPORT_EXEMPTIONS).filter(
+        ([, reason]) => reason.trim().length === 0,
+      );
+      expect(unexplained).toEqual([]);
+    });
   });
 });
